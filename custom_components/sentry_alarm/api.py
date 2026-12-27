@@ -67,19 +67,37 @@ async def async_sensoren_neu(a: Anlage, ids: list[str], modus: str | None = None
         await a.async_aendere({"sensoren": {n: _vorgabe(a, n) | nur for n in ids}})
 
 
+def _eindeutig(hass: HomeAssistant, liste: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Bei gleichen Namen steht der Raum dabei, sonst die Entität."""
+
+    def doppelt(namen: list[str]) -> set[str]:
+        return {n for n, zahl in Counter(namen).items() if zahl > 1}
+
+    gleich = doppelt([x["name"] for x in liste])
+    mit_raum = {
+        x["id"]: f"{x['name']} ({r})" if x["name"] in gleich and (r := names.raum(hass, x["id"])) else x["name"]
+        for x in liste
+    }
+    immer_noch = doppelt(list(mit_raum.values()))
+    fertig = [
+        x | {"name": f"{x['name']} ({x['id']})" if mit_raum[x["id"]] in immer_noch else mit_raum[x["id"]]}
+        for x in liste
+    ]
+    return sorted(fertig, key=lambda x: x["name"].lower())
+
+
 @callback
 def _auswahl(a: Anlage) -> dict[str, Any]:
     """Alles, was sich in Home Assistant dafür eignet."""
     hass = a.hass
 
     def liste(*bereiche: str) -> list[dict[str, str]]:
-        return sorted(
-            ({"id": z.entity_id, "name": z.name} for b in bereiche for z in hass.states.async_all(b)),
-            key=lambda x: x["name"].lower(),
+        return _eindeutig(
+            hass, [{"id": z.entity_id, "name": z.name} for b in bereiche for z in hass.states.async_all(b)]
         )
 
     kontakte = [
-        {"id": z.entity_id, "name": names.name(hass, z.entity_id)}
+        {"id": z.entity_id, "name": names.voller_name(hass, z.entity_id)}
         for z in hass.states.async_all("binary_sensor")
         if z.attributes.get("device_class") in ("door", "opening", "window")
     ]
@@ -90,7 +108,7 @@ def _auswahl(a: Anlage) -> dict[str, Any]:
     ]
     return {
         "sensoren": auswahl_sensoren(a),
-        "kontakte": sorted(kontakte, key=lambda x: x["name"].lower()),
+        "kontakte": _eindeutig(hass, kontakte),
         "sirenen": liste("siren"),
         "schalter": liste("switch"),
         "lichter": liste("light"),
@@ -143,7 +161,9 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "code_laenge": a.code_laenge(),
         "gesperrt": a.pruefer.gesperrt,
         "bild": a.mitteilungen.letztes_bild,
+        # „saugroboter“ lesen Geräte mit älterer Firmware
         "saugroboter": {n: a.sauger(n) for n in a.einstellungen["bewegung"]["saugroboter"]},
+        "sauger": {n: a.sauger_genau(n) for n in a.einstellungen["bewegung"]["saugroboter"]},
     }
 
 
@@ -180,6 +200,8 @@ def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
         for x, _ in mehrfach(liste):
             if hersteller := woher[x["id"]].get("hersteller"):
                 x["name"] += f" ({hersteller})"
+        for x, _ in mehrfach(liste):
+            x["name"] = f"{woher[x['id']]['name']} ({x['id']})"
     for _, x in da:
         sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
     d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: x["name"].lower())
@@ -200,6 +222,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
                 "lage": a.lage(n),
                 "batterie": 0 if batterien[n] is True else batterien[n],
                 "stoerung": a.waechter.stoerungen.get(n),
+                "zusammen": a.zusammen(n),
             }
             for n in e["sensoren"]
         },
@@ -238,6 +261,8 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
             await a.async_aendere(daten["teil"])
         elif was == "sensor_neu":
             await async_sensoren_neu(a, [daten["id"]], daten.get("modus"))
+        elif was == "melder":
+            await a.async_melder(daten["id"], daten["mit"], bool(daten["an"]))
         elif was == "person":
             p = _PERSON(daten)
             if "id" not in p and "name" not in p:

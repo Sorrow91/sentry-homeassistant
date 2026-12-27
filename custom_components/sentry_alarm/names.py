@@ -70,3 +70,17 @@ def name(hass: HomeAssistant, entitaet: str) -> str:
         return r
     kurz = voll[len(r) + 1 :] if voll.lower().startswith(f"{r.lower()} ") else voll
     return kurz or voll
+
+
+@callback
+def vom_geraet(hass: HomeAssistant, entitaet: str, *klassen: str) -> list[str]:
+    """Entitäten desselben Geräts mit einer dieser Klassen."""
+    reg = er.async_get(hass)
+    e = reg.async_get(entitaet)
+    if not e or not e.device_id:
+        return []
+    return [
+        n.entity_id
+        for n in er.async_entries_for_device(reg, e.device_id)
+        if (n.device_class or n.original_device_class) in klassen
+    ]

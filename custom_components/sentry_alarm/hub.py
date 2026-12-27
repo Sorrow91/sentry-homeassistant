@@ -37,6 +37,14 @@ _LOGGER = logging.getLogger(__name__)
 _OFFEN = {"on", "open", "opening", "unlocked"}
 _ZU = {"off", "closed", "locked"}
 _SAUGT = {"cleaning", "returning", "on"}
+_SAUGER = {
+    "cleaning": "saugt",
+    "on": "saugt",
+    "returning": "zurueck",
+    "docked": "station",
+    "paused": "pause",
+    "error": "stoerung",
+}
 _NACHSEHEN = timedelta(minutes=10)
 OFFEN_BLEIBT = 300
 
@@ -153,9 +161,37 @@ class Anlage:
         self._konfig.clear()
         self._konfig.update({k: e[k] for k in ("modi", "bewegung", "alarm")})
         self._konfig["sensoren"] = {
-            n: {**s, "raum": s["raum"] or names.raum(self.hass, n)}
-            for n, s in e["sensoren"].items()
+            n: {**s, "raum": self._zaehlt_als(n)} for n, s in e["sensoren"].items()
         }
+
+    # ---- Bewegungsmelder, die als einer zählen
+
+    def _zaehlt_als(self, entitaet: str) -> str:
+        """Melder mit gleichem Wert zählen als einer. Ohne eigene Wahl sind das die im selben Raum."""
+        return self.einstellungen["sensoren"][entitaet]["raum"] or names.raum(self.hass, entitaet) or entitaet
+
+    def zusammen(self, entitaet: str) -> list[str]:
+        """Die anderen Melder, die mit diesem als einer zählen."""
+        sensoren = self.einstellungen["sensoren"]
+        if sensoren[entitaet]["art"] != "bewegung":
+            return []
+        als = self._zaehlt_als(entitaet)
+        melder = [n for n, s in sensoren.items() if s["art"] == "bewegung"]
+        return [n for n in melder if n != entitaet and self._zaehlt_als(n) == als]
+
+    async def async_melder(self, entitaet: str, mit: str, an: bool) -> None:
+        """Zwei Melder zusammenfassen oder den zweiten aus der Gruppe nehmen."""
+        sensoren = self.einstellungen["sensoren"]
+        if entitaet == mit or {sensoren[n]["art"] for n in (entitaet, mit)} != {"bewegung"}:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig")
+        gruppe = [entitaet, *self.zusammen(entitaet)]
+        if an:
+            gruppen = [list(dict.fromkeys([*gruppe, mit, *self.zusammen(mit)]))]
+        elif mit in gruppe:
+            gruppen = [[n for n in gruppe if n != mit], [mit]]
+        else:
+            return
+        await self.async_aendere({"sensoren": {n: {"raum": g[0]} for g in gruppen for n in g}})
 
     # ---- Personen und Codes
 
@@ -315,7 +351,9 @@ class Anlage:
     def _beobachte(self) -> None:
         if self._sensoren_ab:
             self._sensoren_ab()
-        alle = [*self.einstellungen["sensoren"], *self.einstellungen["bewegung"]["saugroboter"]]
+        sauger = self.einstellungen["bewegung"]["saugroboter"]
+        akkus = [n for s in sauger for n in names.vom_geraet(self.hass, s, "battery", "battery_charging")]
+        alle = {*self.einstellungen["sensoren"], *sauger, *akkus}
         self._sensoren_ab = (
             async_track_state_change_event(self.hass, alle, self._sensor_neu) if alle else None
         )
@@ -336,10 +374,24 @@ class Anlage:
             return "unklar"
         return "faehrt" if self.hass.states.get(entitaet).state in _SAUGT else "steht"
 
+    def sauger_genau(self, entitaet: str) -> dict[str, Any]:
+        """Was er gerade macht und wie voll der Akku ist, soweit Home Assistant es weiß."""
+        z = self.hass.states.get(entitaet)
+        akku = self.waechter.batterie(entitaet)
+        if akku is None and z:
+            akku = z.attributes.get("battery_level")
+        was = "unklar" if self.stumm(entitaet) else _SAUGER.get(z.state, "steht")
+        if was == "station" and any(
+            (s := self.hass.states.get(n)) and s.state == "on"
+            for n in names.vom_geraet(self.hass, entitaet, "battery_charging")
+        ):
+            was = "laedt"
+        return {"zustand": was, "akku": 0 if akku is True else akku}
+
     @callback
     def _sensor_neu(self, event: Event[Any]) -> None:
         n = event.data["entity_id"]
-        if n in self.einstellungen["bewegung"]["saugroboter"]:
+        if n not in self.einstellungen["sensoren"]:
             self._lies_saugroboter()
             self._sage_bescheid()
             return
@@ -362,6 +414,8 @@ class Anlage:
     @callback
     def _gemeldet(self, art: str, daten: dict[str, Any]) -> None:
         """Ereignis aus der Alarmlogik."""
+        if art == "hinweis" and daten["sensor"] in self.einstellungen["sensoren"]:
+            daten = {**daten, "raum": names.raum(self.hass, daten["sensor"])}
         _LOGGER.debug("%s: %s", art, daten)
         self.hass.bus.async_fire(EREIGNIS, {"art": art, **daten})
         self.mitteilungen.ereignis(art, daten)

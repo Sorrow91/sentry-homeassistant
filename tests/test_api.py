@@ -19,7 +19,7 @@ async def test_uebersicht_ohne_geheimnisse(h):
     json.dumps(d)
     assert d["personen"] == [{"id": d["personen"][0]["id"], "name": "Anna", "an": True, "bis": None}]
     assert h.a.buch["salz"] not in json.dumps(d)
-    assert d["sensoren"][KUECHE] == {"name": "kueche", "lage": "zu", "batterie": None, "stoerung": None}
+    assert d["sensoren"][KUECHE] == {"name": "kueche", "lage": "zu", "batterie": None, "stoerung": None, "zusammen": []}
     assert d["zustand"]["zustand"] == "aus"
 
 
@@ -380,9 +380,159 @@ async def test_saugroboter_mit_geraet_und_zustand(h, ws):
     assert d["zustand"]["saugroboter"] == {"vacuum.sauger": "steht"}
     v = Verbindung(True)
     api._ws_zustand(h.hass, v, {"id": 1})
-    for z, erwartet, meldungen in (("cleaning", "faehrt", 1), ("returning", "faehrt", 1), ("docked", "steht", 2), ("unavailable", "unklar", 3)):
+    for z, erwartet, meldungen in (("cleaning", "faehrt", 1), ("returning", "faehrt", 2), ("docked", "steht", 3), ("unavailable", "unklar", 4)):
         h.hass.states.async_set("vacuum.sauger", z, {"friendly_name": "Sauger"})
         await h.hass.async_block_till_done()
         assert (await ws("daten"))["zustand"]["saugroboter"] == {"vacuum.sauger": erwartet}
         # Die Seite erfährt es sofort, aber nur, wenn sich etwas ändert
         assert len([m for m in v.raus if m]) == 1 + meldungen
+
+
+async def _melder(h, *raeume):
+    liste = [_sensor(h, str(i), f"Melder {i}", raum=r, art="motion")[0] for i, r in enumerate(raeume)]
+    for n in liste:
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    return liste
+
+
+async def _zusammen(ws, liste):
+    d = (await ws("daten"))["sensoren"]
+    return [[liste.index(x) for x in d[n]["zusammen"]] for n in liste]
+
+
+async def test_melder_im_selben_raum_zaehlen_erst_als_einer_und_lassen_sich_trennen(h, ws):
+    m = await _melder(h, "Bad", "Bad", "Büro")
+    assert await _zusammen(ws, m) == [[1], [0], []]
+    await api.async_befehl(h.a, "melder", {"id": m[0], "mit": m[1], "an": False})
+    assert await _zusammen(ws, m) == [[], [], []]
+    # Einer allein ist ein Hinweis, beide sind jetzt ein Alarm
+    await h.a.async_einschalten("abwesend", geprueft=True, sofort=True)
+    for n in m[:2]:
+        assert h.a.zentrale.zustand == "an"
+        h.hass.states.async_set(n, "on", {"device_class": "motion"})
+        await h.hass.async_block_till_done()
+    assert h.a.zentrale.zustand == "alarm"
+
+
+async def test_melder_aus_verschiedenen_raeumen_zusammenfassen(h, ws):
+    m = await _melder(h, "Bad", "Bad", "Büro", "Keller")
+    await api.async_befehl(h.a, "melder", {"id": m[2], "mit": m[0], "an": True})
+    assert await _zusammen(ws, m) == [[1, 2], [0, 2], [0, 1], []]
+    # Wer die Gruppe verlässt, zählt allein, der Rest bleibt zusammen
+    await api.async_befehl(h.a, "melder", {"id": m[2], "mit": m[0], "an": False})
+    assert await _zusammen(ws, m) == [[], [2], [1], []]
+
+
+async def test_bisheriger_raumname_fasst_weiter_zusammen(h, ws):
+    m = await _melder(h, "Bad", "Büro")
+    await api.async_befehl(h.a, "aendere", {"teil": {"sensoren": {n: {"raum": "Bad/Büro"} for n in m}}})
+    assert await _zusammen(ws, m) == [[1], [0]]
+
+
+async def test_nur_melder_lassen_sich_zusammenfassen(h):
+    m = await _melder(h, "Bad")
+    with pytest.raises(ServiceValidationError):
+        await api.async_befehl(h.a, "melder", {"id": m[0], "mit": KUECHE, "an": True})
+
+
+async def test_hinweis_nennt_den_raum_des_melders(h):
+    m = await _melder(h, "Bad", "Büro")
+    await api.async_befehl(h.a, "melder", {"id": m[0], "mit": m[1], "an": True})
+    gehoert = []
+    h.hass.bus.async_listen("sentry_alarm", lambda e: gehoert.append(e.data))
+    await h.a.async_einschalten("abwesend", geprueft=True, sofort=True)
+    h.hass.states.async_set(m[1], "on", {"device_class": "motion"})
+    await h.hass.async_block_till_done()
+    assert [e["raum"] for e in gehoert if e["art"] == "hinweis"] == ["Büro"]
+    assert h.a.mitteilungen._name(m[1]) == "Bewegung Büro"
+
+
+async def test_saugroboter_zeigt_genau_was_er_macht(h, ws):
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
+    g = dr.async_get(h.hass).async_get_or_create(config_entry_id=eintrag.entry_id, identifiers={("x", "sauger")})
+    reg = er.async_get(h.hass)
+    sauger, laedt, akku = (
+        reg.async_get_or_create(bereich, "x", name, device_id=g.id, original_device_class=art).entity_id
+        for bereich, name, art in (
+            ("vacuum", "sauger", None),
+            ("binary_sensor", "laden", "battery_charging"),
+            ("sensor", "akku", "battery"),
+        )
+    )
+    h.hass.states.async_set(sauger, "docked")
+    h.hass.states.async_set(laedt, "on")
+    h.hass.states.async_set(akku, "64")
+    await api.async_befehl(h.a, "aendere", {"teil": {"bewegung": {"saugroboter": [sauger]}}})
+    v = Verbindung(True)
+    api._ws_zustand(h.hass, v, {"id": 1})
+
+    async def stand(entitaet, wert):
+        vorher = len(v.raus)
+        h.hass.states.async_set(entitaet, wert)
+        await h.hass.async_block_till_done()
+        assert len(v.raus) > vorher
+        s = (await ws("daten"))["zustand"]["sauger"][sauger]
+        return s["zustand"], s["akku"]
+
+    assert (await ws("daten"))["zustand"]["sauger"] == {sauger: {"zustand": "laedt", "akku": 64}}
+    assert await stand(akku, "65") == ("laedt", 65)
+    assert await stand(laedt, "off") == ("station", 65)
+    for z, soll in (
+        ("cleaning", "saugt"),
+        ("returning", "zurueck"),
+        ("paused", "pause"),
+        ("idle", "steht"),
+        ("error", "stoerung"),
+        ("unavailable", "unklar"),
+    ):
+        assert await stand(sauger, z) == (soll, 65)
+
+
+async def test_saugroboter_ohne_weitere_angaben(h, ws):
+    h.hass.states.async_set("vacuum.sauger", "docked", {"battery_level": 80})
+    h.hass.states.async_set("vacuum.alt", "docked")
+    await api.async_befehl(h.a, "aendere", {"teil": {"bewegung": {"saugroboter": ["vacuum.sauger", "vacuum.alt"]}}})
+    assert (await ws("daten"))["zustand"]["sauger"] == {
+        "vacuum.sauger": {"zustand": "station", "akku": 80},
+        "vacuum.alt": {"zustand": "station", "akku": None},
+    }
+
+
+async def test_auswahl_ohne_gleiche_namen(h, ws):
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
+    raeume, reg = ar.async_get(h.hass), er.async_get(h.hass)
+
+    def neu(bereich, nr, name, raum=None, art=None):
+        g = dr.async_get(h.hass).async_get_or_create(
+            config_entry_id=eintrag.entry_id, identifiers={("x", f"{bereich}{nr}")}, name=name
+        )
+        if raum:
+            dr.async_get(h.hass).async_update_device(g.id, area_id=raeume.async_get_or_create(raum).id)
+        n = reg.async_get_or_create(bereich, "x", str(nr), device_id=g.id, original_device_class=art).entity_id
+        h.hass.states.async_set(n, "off", {"friendly_name": name, **({"device_class": art} if art else {})})
+        return n
+
+    links = neu("binary_sensor", 1, "Bad Fenster links", "Bad", "window")
+    rechts = neu("binary_sensor", 2, "Bad Fenster rechts", "Bad", "window")
+    flur, kueche = neu("light", 1, "Lampe", "Flur"), neu("light", 2, "Lampe", "Küche")
+    a, b, allein = neu("switch", 1, "Dose", "Flur"), neu("switch", 2, "Dose", "Flur"), neu("switch", 3, "Pumpe", "Flur")
+    auswahl = (await ws("daten"))["auswahl"]
+
+    def namen(liste):
+        return {x["id"]: x["name"] for x in auswahl[liste]}
+
+    assert namen("kontakte").items() >= {links: "Bad Fenster links", rechts: "Bad Fenster rechts"}.items()
+    assert namen("lichter").items() >= {flur: "Lampe (Flur)", kueche: "Lampe (Küche)"}.items()
+    assert namen("schalter").items() >= {a: f"Dose ({a})", b: f"Dose ({b})", allein: "Pumpe"}.items()
+    for liste in auswahl.values():
+        assert len({x["name"] for x in liste}) == len(liste)
+
+
+async def test_gleiche_sensoren_bekommen_die_entitaet(h, ws):
+    ids = [_sensor(h, nr, "Bad Melder", raum="Bad", art="motion", manufacturer="Firma")[0] for nr in ("1", "2")]
+    neu = {x["id"]: x["name"] for x in (await ws("daten"))["auswahl"]["sensoren"]}
+    for n in ids:
+        assert neu[n] == f"Bad Melder ({n})"
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    d = (await ws("daten"))["sensoren"]
+    assert [d[n]["name"] for n in ids] == [f"Bad Melder ({n})" for n in ids]

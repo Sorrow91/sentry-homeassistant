@@ -61,10 +61,9 @@ class Mitteilungen:
         return ", ".join(dict.fromkeys(self._name(n) for n in ausloeser)) or "Von Hand ausgelöst"
 
     def _name(self, entitaet: str) -> str:
+        name = names.name(self._a.hass, entitaet)
         s = self._a.einstellungen["sensoren"].get(entitaet, {})
-        if s.get("art") == "bewegung":
-            return f"Bewegung {s.get('raum') or names.name(self._a.hass, entitaet)}"
-        return names.name(self._a.hass, entitaet)
+        return f"Bewegung {name}" if s.get("art") == "bewegung" else name
 
     def _texte(self, art: str, d: dict[str, Any]) -> list[tuple[str, str, str, bool]]:
         """Titel, Text, Kennung (ersetzt die vorige gleicher Kennung) und Dringlichkeit."""

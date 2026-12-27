@@ -9,8 +9,10 @@ const GRUPPEN = [['Türen', ['tuer']], ['Fenster', ['fenster', 'sonstige']], ['B
 // Was je Modus wählbar ist. Der Rest wird immer überwacht
 const JE_MODUS = GRUPPEN.slice(0, 3), IMMER = ['rauch', 'wasser', 'gas', 'manipulation'];
 const ADRESSE = {zigbee: 'Zigbee-Adresse', mac: 'MAC-Adresse', bluetooth: 'Bluetooth-Adresse', upnp: 'UPnP-Adresse'};
-const EREIGNISSE = {eingeschaltet: 'Eingeschaltet', ausgeschaltet: 'Ausgeschaltet', offen: 'Offen beim Einschalten', fehlgeschlagen: 'Einschalten fehlgeschlagen', kommt: 'Countdown zum Ausschalten', hinweis: 'Bewegung in einem Raum', manipulation: 'Manipulation', stoerung: 'Batterie leer oder Sensor stumm', falscher_code: 'Falscher Code'};
+const EREIGNISSE = {eingeschaltet: 'Eingeschaltet', ausgeschaltet: 'Ausgeschaltet', offen: 'Offen beim Einschalten', fehlgeschlagen: 'Einschalten fehlgeschlagen', kommt: 'Countdown zum Ausschalten', hinweis: 'Bewegung bei nur einem Melder', manipulation: 'Manipulation', stoerung: 'Batterie leer oder Sensor stumm', falscher_code: 'Falscher Code'};
 const ZEICHEN = {
+  kameras: '<path d="M4 8.5A1.5 1.5 0 0 1 5.5 7H8l1.5-2h5L16 7h2.5A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5z"/><circle cx="12" cy="12.7" r="3.4"/>',
+  saugroboter: '<circle cx="12" cy="12" r="8.7"/><circle cx="12" cy="13.2" r="2.6"/><path d="M4.6 7.8c4.5-1.6 10.3-1.6 14.8 0"/>',
   sensoren: '<rect x="4" y="3.5" width="6" height="17" rx="1.8"/><path d="M7 7.5v.01M13.5 9.2a4.5 4.5 0 0 1 0 5.6M16.7 6.5a8.7 8.7 0 0 1 0 11"/>',
   bewegung: '<circle cx="13" cy="4.5" r="1.8"/><path d="M8 11l3-3 3 1 2 3 3 1M11 8l-1 6 3 2.5V21M10 14l-2 7"/>',
   alarm: '<path d="M7 17v-5a5 5 0 0 1 10 0v5zM5 20h14M12 2.5v1.8M4.5 5.5l1.3 1.3M19.5 5.5l-1.3 1.3"/>',
@@ -18,6 +20,7 @@ const ZEICHEN = {
   schloss: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17"/><circle cx="14.5" cy="12.5" r="1"/>',
   codes: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
 };
+const SAUGER = {saugt: 'Saugt', zurueck: 'Fährt zurück', laedt: 'Lädt', station: 'In der Station', pause: 'Pause', steht: 'Steht', stoerung: 'Störung', unklar: 'Nicht erreichbar'};
 const dauer = s => !s ? 'Sofort' : s < 120 || s % 60 ? s + ' s' : s / 60 + ' min';
 const anzahl = l => l.length ? String(l.length) : 'Aus';
 // Wie in der Integration: Gruppen werden ergänzt, alles andere ersetzt
@@ -194,7 +197,7 @@ export class Seiten {
 
   s_geraete() {
     const l = this.d.geraete || [];
-    return ['Geräte', l.map(g => gruppe(l.length > 1 ? g.name : '', [text(l.length > 1 ? 'Zustand' : g.name, g.verbunden ? 'Verbunden' : 'Nicht erreichbar'), g.version && text('Version', g.version)])).join('') +
+    return ['Geräte', gruppe('', this.kameraUndSauger()) + l.map(g => gruppe(l.length > 1 ? g.name : '', [text(l.length > 1 ? 'Zustand' : g.name, g.verbunden ? 'Verbunden' : 'Nicht erreichbar'), g.version && text('Version', g.version)])).join('') +
       `<p class="fuss">${l.length ? 'Weitere Geräte' : 'Noch kein Sentry gekoppelt. Neue Geräte'} im selben WLAN findet Home Assistant selbst, unter „Einstellungen“, „Geräte &amp; Dienste“.</p>`];
   }
 
@@ -205,7 +208,8 @@ export class Seiten {
       gruppe('Modi', Object.keys(MODI).map(m => weiter('modus/' + m, MODI[m], zeiten(e.modi[m])))) +
       gruppe('', [
         weiter('sensoren', 'Sensoren', da || 'Keine', 'sensoren'),
-        weiter('bewegung', 'Bewegung', e.bewegung.regel === 'eins' ? 'Ab einem Raum' : 'Ab zwei Räumen', 'bewegung'),
+        ...this.kameraUndSauger(),
+        weiter('bewegung', 'Bewegung', e.bewegung.regel === 'eins' ? 'Ab einem Melder' : 'Ab zwei Meldern', 'bewegung'),
         weiter('beialarm', 'Bei Alarm', [e.alarm.sirenen.length && 'Sirene', e.alarm.lichter.length && 'Licht'].filter(Boolean).join(', ') || 'Aus', 'alarm'),
         weiter('mitteilungen', 'Mitteilungen', anzahl(e.mitteilungen.dienste), 'mitteilungen'),
         weiter('schloss', 'Schloss', e.schloss.entitaet ? 'An' : 'Aus', 'schloss'),
@@ -240,29 +244,42 @@ export class Seiten {
   }
 
   s_sensoren() {
-    const {einstellungen: e, sensoren, auswahl} = this.d, frei = this.freieKameras().length, sauger = this.freieSauger().length;
+    const {einstellungen: e, sensoren, auswahl} = this.d;
     const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
     const da = Object.keys(MODI).filter(m => e.modi[m].an);
     const wann = s => !s.an ? '' : IMMER.includes(s.art) ? 'Immer' : da.every(m => s.modi.includes(m)) ? 'Alle Modi' : da.filter(m => s.modi.includes(m)).map(m => MODI[m]).join(', ') || 'Kein Modus';
     const unter = (n, s) => { const t = wann(s) + akku(sensoren[n].batterie); return t && `<small class="wann">${t}</small>`; };
     return ['Sensoren',
       GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', unter(n, s))))).join('') +
-      gruppe('Kameras', [...e.alarm.kameras.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm')), frei && weiter('kameraneu', 'Kamera hinzufügen', frei)]) +
-      gruppe('Saugroboter', [...e.bewegung.saugroboter.map(n => weiter('sauger/' + n, this.saugerName(n), this.saugt(n))), sauger && weiter('saugerneu', 'Saugroboter hinzufügen', sauger)]) +
       gruppe('', [weiter('neu', 'Sensor hinzufügen', auswahl.sensoren.length)])];
   }
 
   // ---- Kameras, Saugroboter und das Gerät hinter einer Entität
 
+  kameraUndSauger() {
+    const {alarm, bewegung} = this.d.einstellungen;
+    return [weiter('kameras', 'Kameras', alarm.kameras.length || 'Keine', 'kameras'), weiter('saugroboter', 'Saugroboter', bewegung.saugroboter.length || 'Keine', 'saugroboter')];
+  }
+  s_kameras() {
+    const da = this.d.einstellungen.alarm.kameras, frei = this.freieKameras().length;
+    return ['Kameras', gruppe('', da.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm'))) + gruppe('', [frei && weiter('kameraneu', 'Kamera hinzufügen', frei)]) ||
+      '<p class="fuss">Keine Kamera in Home Assistant gefunden.</p>'];
+  }
+  s_saugroboter() {
+    const da = this.d.einstellungen.bewegung.saugroboter, frei = this.freieSauger().length;
+    return ['Saugroboter', gruppe('', da.map(n => { const b = akku(this.d.zustand.sauger?.[n]?.akku); return weiter('sauger/' + n, this.saugerName(n), this.saugt(n), '', b && `<small class="wann">${b}</small>`); })) +
+      gruppe('', [frei && weiter('saugerneu', 'Saugroboter hinzufügen', frei)]) || '<p class="fuss">Kein Saugroboter in Home Assistant gefunden.</p>'];
+  }
+
   kameraName(n) { return this.d.auswahl.kameras.find(k => k.id === n)?.name || n; }
   freieKameras() { return this.d.auswahl.kameras.filter(k => !this.d.einstellungen.alarm.kameras.includes(k.id)); }
   // Bilder und Wege in Home Assistant gibt es nur dort
-  kameraBilder() { return ''; }
+  kameraBilder() { return gruppe('', [text('Live-Bild', 'In Home Assistant'), text('Bei Alarm', 'Bild aufs Handy')], 'Zu sehen in Home Assistant unter „Sentry“, „Geräte“, „Kameras“.'); }
   oeffnen() { return ''; }
 
   s_kamera(n) {
     if (!this.d.einstellungen.alarm.kameras.includes(n)) return null;
-    return [this.kameraName(n), '<p class="fuss gruppe">Schickt bei Alarm ein Bild aufs Handy.</p>' + this.kameraBilder(n) + this.geraet(n) +
+    return [this.kameraName(n), this.kameraBilder(n) + this.geraet(n) +
       gruppe('', [aktion('Kamera entfernen', `data-pfad="alarm|kameras" data-wert="${E(n)}"`, 1)])];
   }
   s_kameraneu() {
@@ -271,10 +288,11 @@ export class Seiten {
 
   saugerName(n) { return this.d.auswahl.saugroboter.find(s => s.id === n)?.name || n; }
   freieSauger() { return this.d.auswahl.saugroboter.filter(s => !this.d.einstellungen.bewegung.saugroboter.includes(s.id)); }
-  saugt(n) { return {faehrt: 'Fährt', steht: 'Steht', unklar: 'Nicht erreichbar'}[this.d.zustand.saugroboter?.[n]] || ''; }
+  saugt(n) { return SAUGER[this.d.zustand.sauger?.[n]?.zustand] || ''; }
   s_sauger(n) {
     if (!this.d.einstellungen.bewegung.saugroboter.includes(n)) return null;
-    return [this.saugerName(n), gruppe('', [text('Zustand', this.saugt(n))], 'Solange er fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.') + this.geraet(n) +
+    const b = this.d.zustand.sauger?.[n]?.akku;
+    return [this.saugerName(n), gruppe('', [text('Zustand', this.saugt(n)), typeof b === 'number' && text('Akku', b + ' %')], 'Solange er fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.') + this.geraet(n) +
       gruppe('', [aktion('Saugroboter entfernen', `data-pfad="bewegung|saugroboter" data-wert="${E(n)}"`, 1)])];
   }
   s_saugerneu() {
@@ -293,6 +311,9 @@ export class Seiten {
     return ['Sensor hinzufügen', GRUPPEN.map(([t, arten]) => gruppe(t, a.filter(s => arten.includes(s.art)).map(s => aktion(s.name, `data-tu="neu" data-wert="${E(s.id)}"`)))).join('') || '<p class="fuss">Keine weiteren Sensoren gefunden.</p>'];
   }
 
+  melder() { return Object.entries(this.d.einstellungen.sensoren).filter(([, s]) => s.art === 'bewegung').map(([n]) => n); }
+  async t_melder(mit, k) { await this.tu('melder', {id: this.pfad.at(-1).slice(7), mit, an: k.getAttribute('aria-checked') !== 'true'}); }
+
   s_sensor(n) {
     const s = this.d.einstellungen.sensoren[n], x = this.d.sensoren[n];
     if (!s) return null;
@@ -307,19 +328,21 @@ export class Seiten {
       (!s.an ? '' : immer ? gruppe('', [text('Überwacht bei', 'Immer')], 'Auch bei ausgeschaltetem Alarm.') : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
         (kontakt ? gruppe('', [wahl('Alarm', s.sofort ? 1 : '', [[1, 'Sofort'], ['', 'Nach Countdown']], `data-ja="${p}|sofort"`)], '„Nach Countdown“ lässt Zeit zum Ausschalten, zum Beispiel an der Wohnungstür.') +
           gruppe('', [wahl('Offen beim Einschalten', s.umgehen ? 1 : '', [[1, 'Übergehen'], ['', 'Nicht einschalten']], `data-ja="${p}|umgehen"`)], 'Übergangene Sensoren werden wieder überwacht, sobald sie geschlossen wurden.')
-          : gruppe('', [feld('Raum', s.raum, x.name, `data-pfad="${p}|raum"`)], 'Melder mit demselben Raum zählen als einer.'))) +
+          : gruppe('Zählt als einer mit', this.melder().filter(m => m !== n).map(m => schalter(this.d.sensoren[m].name, x.zusammen?.includes(m), `data-tu="melder" data-wert="${E(m)}"`)), 'Für Melder, die dieselbe Person sehen, zum Beispiel in offenen Räumen.'))) +
       this.geraet(n) +
       gruppe('', [aktion('Sensor entfernen', `data-tu="weg" data-wert="${E(n)}"`, 1)])];
   }
 
   s_bewegung() {
-    const {einstellungen: {bewegung: b}, auswahl: a} = this.d;
+    const {einstellungen: {bewegung: b}, auswahl: a, sensoren} = this.d;
+    const gruppen = b.regel === 'zwei' ? this.melder().map(n => [n, ...(sensoren[n].zusammen || [])]).filter(([n, ...rest], i, alle) => rest.length && !alle.slice(0, i).some(g => g.includes(n))) : [];
     return ['Bewegung',
       gruppe('', [
-        wahl('Alarm', b.regel, [['zwei', 'Ab zwei Räumen'], ['eins', 'Ab einem Raum']], 'data-pfad="bewegung|regel"'),
+        wahl('Alarm', b.regel, [['zwei', 'Ab zwei Meldern'], ['eins', 'Ab einem Melder']], 'data-pfad="bewegung|regel"'),
         b.regel === 'zwei' && wahl('Innerhalb von', b.zeit, [...new Set([60, 120, 180, 300, 600, 900, b.zeit])].sort((x, y) => x - y).map(s => [s, s % 60 ? s + ' s' : s / 60 + ' min']), 'data-zahl data-pfad="bewegung|zeit"'),
-      ], b.regel === 'zwei' ? 'Bewegung in nur einem Raum ist ein Hinweis, kein Alarm.' : 'Jede erkannte Bewegung löst Alarm aus.') +
-      (a.saugroboter.length ? '<p class="fuss">Pausen für den Saugroboter stehen unter „Sensoren“.</p>' : '')];
+      ], b.regel === 'zwei' ? 'Meldet nur einer, ist das ein Hinweis, kein Alarm.' + (gruppen.length ? ' Zusammengefasste Melder zählen als einer.' : '') : 'Jede erkannte Bewegung löst Alarm aus.') +
+      gruppe('Zählen als einer', gruppen.map(g => text(g.map(n => sensoren[n].name).join(', '), '')), 'Ändern beim jeweiligen Melder unter „Sensoren“.') +
+      (a.saugroboter.length ? '<p class="fuss">Solange ein Saugroboter fährt, zählt Bewegung nicht.</p>' : '')];
   }
 
   s_beialarm() {

@@ -127,8 +127,8 @@ class PanelSeiten extends Seiten {
     super.male();
     if (!this.d) return;
     const seite = this.pfad.at(-1);
-    // Sensoren haben hier einen eigenen Bereich. Beim Einrichten führt der Weg noch über „Alarm“
-    if (seite === 'alarm' && Object.keys(this.d.einstellungen.sensoren).length) this.ort.querySelector('[data-seite=sensoren]')?.remove();
+    // Sensoren haben hier einen eigenen Bereich, Kameras und Saugroboter stehen unter „Geräte“. Beim Einrichten führt der Weg noch über „Alarm“
+    if (seite === 'alarm' && Object.keys(this.d.einstellungen.sensoren).length) this.ort.querySelectorAll('[data-seite=sensoren],[data-seite=kameras],[data-seite=saugroboter]').forEach(k => k.remove());
     if (['bild', 'bilder'].includes(seite)) this.ort.querySelector('.sperre')?.remove();
     this.gezeichnet();
   }
@@ -165,7 +165,7 @@ class PanelSeiten extends Seiten {
   }
   kameraBilder(n) {
     const l = this.bilder || [], neu = l.find(b => b.id === n);
-    return this.vorschau(n) + (neu ? this.bild(neu, 'Letztes Bild') : '') + (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '');
+    return '<p class="fuss gruppe">Schickt bei Alarm ein Bild aufs Handy.</p>' + this.vorschau(n) + (neu ? this.bild(neu, 'Letztes Bild') : '') + (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '');
   }
 
   // Nur im Panel: Bilder der Kameras bei Alarm

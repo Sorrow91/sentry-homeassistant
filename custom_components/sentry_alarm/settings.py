@@ -46,7 +46,8 @@ def _sensor(wert: Any) -> dict[str, Any]:
             vol.Optional("modi", default=list): vol.All([_MODUS], vol.Unique()),
             vol.Optional("sofort", default=True): bool,
             vol.Optional("umgehen", default=True): bool,
-            vol.Optional("raum", default=""): vol.All(str, vol.Length(max=60)),
+            # Melder mit gleichem Wert zählen als einer, leer gilt der Raum aus Home Assistant
+            vol.Optional("raum", default=""): vol.All(str, vol.Length(max=255)),
         }
     )(wert)
     if wert["art"] not in (*KONTAKTE, "bewegung"):
