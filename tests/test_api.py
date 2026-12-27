@@ -8,7 +8,6 @@ from types import SimpleNamespace
 import pytest
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
-from test_alarmo import daten as alarmo
 from test_hub import FLUR, KUECHE, h  # noqa: F401
 
 from custom_components.sentry_alarm import api
@@ -85,16 +84,13 @@ async def test_unsinn_wird_mit_text_abgelehnt(h):
         await api.async_befehl(h.a, "gibtsnicht", {})
 
 
-async def test_alarmo_uebernehmen(h, pfad):
-    assert not (await api.async_daten(h.a))["alarmo"]
+async def test_keine_uebernahme_aus_alarmo(h, pfad):
     (pfad / ".storage").mkdir(exist_ok=True)
-    (pfad / ".storage" / "alarmo.storage").write_text(json.dumps({"version": 6, "data": alarmo()}))
-    h.hass.states.async_set("binary_sensor.melder", "off", {"device_class": "smoke"})
-    assert (await api.async_daten(h.a))["alarmo"]
-    r = await api.async_befehl(h.a, "alarmo", {})
-    assert h.a.einstellungen["sensoren"]["binary_sensor.melder"]["art"] == "rauch"
-    assert KUECHE not in h.a.einstellungen["sensoren"]
-    assert ["codes", ["Anna"]] in [list(x) for x in r["hinweise"]]
+    (pfad / ".storage" / "alarmo.storage").write_text("{}")
+    assert "alarmo" not in await api.async_daten(h.a)
+    with pytest.raises(ServiceValidationError) as fehler:
+        await api.async_befehl(h.a, "alarmo", {})
+    assert fehler.value.translation_key == "ungueltig"
 
 
 async def test_seiten_nur_fuer_verwalter(h):
@@ -171,7 +167,7 @@ async def test_erste_person_schaltet_den_schutz_ein_und_bleibt_selbst_drin(h, ws
     assert [p["name"] for p in r["daten"]["personen"]] == ["Anna"]
 
 
-@pytest.mark.parametrize("befehl", [NEU, {"was": "aendere", "daten": {"teil": {"code": {"ausschalten": False}}}}, {"was": "person_weg", "daten": {"id": "x"}}, {"was": "alarmo"}])
+@pytest.mark.parametrize("befehl", [NEU, {"was": "aendere", "daten": {"teil": {"code": {"ausschalten": False}}}}, {"was": "person_weg", "daten": {"id": "x"}}, {"was": "test"}])
 async def test_ohne_code_laesst_sich_nichts_aendern(h, ws, befehl):
     await h.a.async_person({"name": "Anna", "code": "1234"})
     assert await ws("befehl", **befehl) == "geschuetzt"

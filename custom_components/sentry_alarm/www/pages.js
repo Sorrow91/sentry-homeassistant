@@ -195,10 +195,9 @@ export class Seiten {
   }
 
   s_alarm() {
-    const {einstellungen: e, personen, alarmo} = this.d, da = Object.keys(e.sensoren).length;
+    const {einstellungen: e, personen} = this.d, da = Object.keys(e.sensoren).length;
     const zeiten = m => !m.an ? 'Aus' : m.gehen === m.kommen ? dauer(m.gehen) : `${dauer(m.gehen)} / ${dauer(m.kommen)}`;
     return ['Alarm',
-      (alarmo && !da ? gruppe('', [aktion('Aus Alarmo übernehmen', 'data-tu="alarmo"')], 'Übernimmt Sensoren, Zeiten, Sirene und Mitteilungen. Alarmo bleibt unverändert.') : '') +
       gruppe('Modi', Object.keys(MODI).map(m => weiter('modus/' + m, MODI[m], zeiten(e.modi[m])))) +
       gruppe('', [
         weiter('sensoren', 'Sensoren', da || 'Keine', 'sensoren'),
@@ -342,12 +341,6 @@ export class Seiten {
   async t_neu(id) { await this.tu('sensor_neu', {id}); }
   async t_weg(id) { await this.tu('aendere', {teil: {sensoren: {[id]: null}}}); }
   async t_test() { await this.tu('test', {}); }
-  async t_alarmo() {
-    const r = await this.tu('alarmo', {});
-    if (!r) return;
-    const T = {codes: l => `Codes lassen sich nicht übernehmen. Bitte neu anlegen: ${l.join(', ')}.`, bereiche: l => `Nur der erste Bereich wurde übernommen, nicht: ${l.join(', ')}.`, sensoren: l => `Ohne erkennbare Art, bitte selbst hinzufügen: ${l.join(', ')}.`, aktionen: l => `Diese Aktionen fehlen noch: ${l.join(', ')}.`};
-    this.sage((r.hinweise || []).map(([a, l]) => T[a](l)).join(' ') || 'Alles übernommen.');
-  }
   static bis(tag) { return tag ? new Date(tag + 'T23:59:59').getTime() / 1000 + 1 : null; }
   personId() { return this.pfad[this.pfad.length - 1].split('/')[1]; }
   async personFeld(f, w) {

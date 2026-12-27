@@ -96,9 +96,6 @@
     "abgelehnt_alarm": {
       "message": "Zuerst den Alarm ausschalten."
     },
-    "alarmo_fehler": {
-      "message": "Die Einstellungen von Alarmo ließen sich nicht lesen."
-    },
     "ungueltig": {
       "message": "Diese Eingabe ist ungültig."
     },

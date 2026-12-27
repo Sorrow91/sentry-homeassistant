@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 
-from . import alarmo, names
+from . import names
 from .const import ANLAGE, DOMAIN
 from .core import MODI
 from .hub import Anlage
@@ -178,7 +178,6 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
         "geraete": _geraete(a.hass),
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
-        "alarmo": await alarmo.async_vorhanden(a.hass),
     }
 
 
@@ -190,18 +189,6 @@ def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
         "sofort": art != "tuer",
         "umgehen": art != "tuer",
     }
-
-
-async def _async_alarmo(a: Anlage) -> dict[str, Any]:
-    a.nur_ausgeschaltet()
-    try:
-        teil, hinweise = alarmo.lies(await alarmo.async_lade(a.hass), lambda n: _klasse(a.hass, n))
-    except (OSError, KeyError, ValueError, TypeError) as err:
-        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="alarmo_fehler") from err
-    weg = {n: None for n in a.einstellungen["sensoren"] if n not in teil["sensoren"]}
-    teil["sensoren"] = {**weg, **teil["sensoren"]}
-    await a.async_aendere(teil)
-    return {"hinweise": hinweise}
 
 
 _PERSON = vol.Schema(
@@ -229,8 +216,6 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
             return {"id": (await a.async_person(p))["id"]}
         elif was == "person_weg":
             await a.async_person_weg(daten["id"])
-        elif was == "alarmo":
-            return await _async_alarmo(a)
         elif was == "test":
             await a.mitteilungen.async_test()
         else:

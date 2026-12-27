@@ -16,7 +16,6 @@ Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeige
 - Einstellungen und Codes in Home Assistant nur mit eigenem Code ändern
 - Mit dem Türschloss ein- und ausschalten
 - Runde Karte mit Ziffernfeld fürs Dashboard
-- Sensoren, Zeiten und Mitteilungen aus Alarmo übernehmen
 
 ## Einbauen
 
