@@ -285,6 +285,10 @@ class Anlage:
         self.zentrale.sensor(n, lage(neu.state if neu else None))
         self._geaendert()
 
+    def lage(self, entitaet: str) -> str:
+        z = self.hass.states.get(entitaet)
+        return lage(z.state if z else None)
+
     def stumm(self, entitaet: str) -> bool:
         z = self.hass.states.get(entitaet)
         return z is None or z.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)

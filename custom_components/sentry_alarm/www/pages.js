@@ -1,0 +1,344 @@
+// Seiten der Alarmanlage. Dieselbe Datei läuft im Panel von Home Assistant und auf der
+// Einstellungsseite des Geräts. Sie kennt nur Daten hinein und Befehle hinaus.
+
+const E = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const PFEIL = '<svg class="pf" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const MODI = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'};
+const ARTEN = {fenster: 'Fenster', tuer: 'Tür', bewegung: 'Bewegung', rauch: 'Rauch', wasser: 'Wasser', gas: 'Gas', manipulation: 'Manipulation', sonstige: 'Sonstige'};
+const GRUPPEN = [['Türen', ['tuer']], ['Fenster', ['fenster', 'sonstige']], ['Bewegung', ['bewegung']], ['Rauch, Wasser, Gas', ['rauch', 'wasser', 'gas']], ['Manipulation', ['manipulation']]];
+const EREIGNISSE = {eingeschaltet: 'Eingeschaltet', ausgeschaltet: 'Ausgeschaltet', offen: 'Offen beim Einschalten', fehlgeschlagen: 'Einschalten fehlgeschlagen', kommt: 'Countdown zum Ausschalten', hinweis: 'Bewegung in einem Raum', manipulation: 'Manipulation', stoerung: 'Batterie leer oder Sensor stumm', falscher_code: 'Falscher Code'};
+const ZEICHEN = {
+  sensoren: '<rect x="4.5" y="4" width="15" height="16" rx="1.5"/><path d="M12 4v16M4.5 12h15"/>',
+  bewegung: '<circle cx="13" cy="4.5" r="1.8"/><path d="M8 11l3-3 3 1 2 3 3 1M11 8l-1 6 3 2.5V21M10 14l-2 7"/>',
+  alarm: '<path d="M7 17v-5a5 5 0 0 1 10 0v5zM5 20h14M12 2.5v1.8M4.5 5.5l1.3 1.3M19.5 5.5l-1.3 1.3"/>',
+  mitteilungen: '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.3 2.3 0 0 0 4 0"/>',
+  schloss: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17"/><circle cx="14.5" cy="12.5" r="1"/>',
+  codes: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+};
+const dauer = s => !s ? 'Sofort' : s < 120 || s % 60 ? s + ' s' : s / 60 + ' min';
+const anzahl = l => l.length ? String(l.length) : 'Aus';
+
+// ---- Bausteine
+
+const gruppe = (titel, zeilen, fuss) => {
+  const z = zeilen.filter(Boolean);
+  return z.length ? `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte">${z.join('')}</div>${fuss ? `<p class="fuss">${E(fuss)}</p>` : ''}</div>` : '';
+};
+const weiter = (seite, name, wert, zeichen) => `<button type="button" class="zeile weiter" data-seite="${E(seite)}">${zeichen ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[zeichen]}</svg>` : ''}<span>${E(name)}</span><output>${E(wert)}</output>${PFEIL}</button>`;
+const text = (name, wert) => `<div class="zeile"><div>${E(name)}</div><output>${E(wert)}</output></div>`;
+const schalter = (name, an, daten) => `<div class="zeile"><div>${E(name)}</div><button type="button" class="schalter" role="switch" aria-label="${E(name)}" aria-checked="${!!an}" ${daten}></button></div>`;
+const wahl = (name, wert, moeglich, daten) => `<div class="zeile"><div>${E(name)}</div><select aria-label="${E(name)}" ${daten}>${moeglich.map(([w, t]) => `<option value="${E(w)}"${String(w) === String(wert ?? '') ? ' selected' : ''}>${E(t)}</option>`).join('')}</select></div>`;
+const feld = (name, wert, platz, daten, art = 'text') => `<label class="zeile"><span>${E(name)}</span><input class="${art === 'date' || art === 'time' ? 'tag' : 'wert'}" type="${art}" value="${E(wert)}" placeholder="${E(platz)}" autocomplete="off" maxlength="60" ${daten}></label>`;
+const aktion = (name, daten, rot) => `<button type="button" class="zeile aktion${rot ? ' rot' : ''}" ${daten}>${E(name)}</button>`;
+
+export class Seiten {
+  /**
+   * wohin: Element, in dem die Seiten stehen
+   * befehl(was, daten): schickt eine Änderung, liefert {antwort, daten}
+   * gewechselt(seite): nach jedem Seitenwechsel
+   */
+  constructor(wohin, befehl, gewechselt = () => {}, start = 'alarm') {
+    this.ort = wohin;
+    this.befehl = befehl;
+    this.gewechselt = gewechselt;
+    this.start = start;
+    this.pfad = [start];
+    this.entwurf = {};
+    wohin.addEventListener('click', e => this.klick(e));
+    wohin.addEventListener('change', e => this.geaendert(e));
+  }
+
+  zeige(daten) {
+    this.d = daten;
+    if (!this.ort.contains(this.tippt())) this.male();
+  }
+
+  // Beim Tippen nicht neu zeichnen, sonst springt das Feld weg
+  tippt() {
+    const a = this.ort.getRootNode().activeElement;
+    return a && a.matches('input') ? a : null;
+  }
+
+  gehe(seite) {
+    this.pfad.push(seite);
+    this.entwurf = {};
+    this.wechsel();
+  }
+
+  wurzel(seite) {
+    this.pfad = [seite];
+    this.wechsel();
+  }
+
+  zurueck() {
+    if (this.pfad.length < 2) return false;
+    this.pfad.pop();
+    this.entwurf = {};
+    this.wechsel();
+    return true;
+  }
+
+  wechsel() {
+    this.male();
+    this.gewechselt(this.pfad[this.pfad.length - 1]);
+    this.ort.querySelector('h1')?.focus({preventScroll: true});
+  }
+
+  baue(seite) {
+    const [name, ...rest] = seite.split('/');
+    return this['s_' + name](rest.join('/'));
+  }
+
+  male() {
+    if (!this.d) return;
+    let seite = this.pfad[this.pfad.length - 1], bau = this.baue(seite);
+    while (!bau && this.pfad.length > 1) {
+      this.pfad.pop();
+      seite = this.pfad[this.pfad.length - 1];
+      bau = this.baue(seite);
+    }
+    const [titel, inhalt] = bau;
+    const vor = this.pfad.length > 1 ? this.baue(this.pfad[this.pfad.length - 2])[0] : '';
+    this.ort.innerHTML = (vor ? `<button type="button" class="zur" data-zurueck><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span>${E(vor)}</span></button>` : '') +
+      `<h1 tabindex="-1">${E(titel)}</h1><p class="fehler" role="alert" hidden></p>` +
+      (this.d.zustand.zustand === 'aus' ? '' : '<p class="fuss sperre">Ändern geht nur bei ausgeschaltetem Alarm.</p>') + inhalt;
+    if (this.fehler) this.sage(this.fehler);
+  }
+
+  sage(t) {
+    const p = this.ort.querySelector('.fehler');
+    if (p) { p.textContent = t; p.hidden = !t; }
+  }
+
+  // ---- Eingaben
+
+  async tu(was, daten) {
+    this.fehler = '';
+    try {
+      const r = await this.befehl(was, daten);
+      this.d = r.daten;
+      this.male();
+      return r.antwort || {};
+    } catch (e) {
+      this.fehler = e.message || 'Das hat nicht geklappt.';
+      this.male();
+      this.fehler = '';
+      return null;
+    }
+  }
+
+  // „modi.nacht.gehen“ wird zu {modi: {nacht: {gehen: …}}}. Entitäten enthalten selbst Punkte, daher |
+  setze(pfad, wert) {
+    return this.tu('aendere', {teil: pfad.split('|').reduceRight((w, k) => ({[k]: w}), wert)});
+  }
+
+  hole(pfad) {
+    return pfad.split('|').reduce((o, k) => o?.[k], this.d.einstellungen);
+  }
+
+  async klick(e) {
+    const k = e.target.closest('button');
+    if (!k) return;
+    const {seite, pfad, wert, tu} = k.dataset;
+    if ('zurueck' in k.dataset) this.zurueck();
+    else if (seite) this.gehe(seite);
+    else if (tu) await this['t_' + tu](wert, k);
+    else if (pfad) {
+      if (wert === undefined) return this.setze(pfad, !this.hole(pfad));
+      const liste = this.hole(pfad);
+      await this.setze(pfad, liste.includes(wert) ? liste.filter(x => x !== wert) : [...liste, wert]);
+    }
+  }
+
+  async geaendert(e) {
+    const {pfad, ja, entwurf, zahl, person} = e.target.dataset, w = e.target.value;
+    if (ja) await this.setze(ja, !!w);
+    else if (pfad) await this.setze(pfad, zahl !== undefined ? +w : w === '' && e.target.matches('select') ? null : w);
+    else if (person) await this.personFeld(person, w);
+    else if (entwurf) this.entwurf[entwurf] = w;
+  }
+
+  // ---- Seiten: jede liefert Titel und Inhalt
+
+  s_uebersicht() {
+    const {einstellungen: e, sensoren} = this.d, alle = Object.keys(e.sensoren);
+    const zeige = (t, l, w) => gruppe(t, l.map(n => weiter('sensor/' + n, sensoren[n].name, w(n))));
+    const kontakt = n => e.sensoren[n].an && ['fenster', 'tuer', 'sonstige'].includes(e.sensoren[n].art);
+    const gestoert = alle.filter(n => e.sensoren[n].an && (sensoren[n].stoerung || sensoren[n].lage === 'unklar'));
+    return ['Sentry',
+      (alle.length ? '' : gruppe('', [weiter('alarm', 'Alarm einrichten', '')], 'Es sind noch keine Sensoren ausgewählt.')) +
+      zeige('Offen', alle.filter(n => kontakt(n) && sensoren[n].lage === 'offen'), () => 'Offen') +
+      zeige('Störung', gestoert, n => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : 'Nicht erreichbar')];
+  }
+
+  s_geraete() {
+    return ['Geräte', '<p class="fuss">Kein Sentry gekoppelt.</p>'];
+  }
+
+  s_alarm() {
+    const {einstellungen: e, personen, alarmo} = this.d, da = Object.keys(e.sensoren).length;
+    const zeiten = m => !m.an ? 'Aus' : m.gehen === m.kommen ? dauer(m.gehen) : `${dauer(m.gehen)} / ${dauer(m.kommen)}`;
+    return ['Alarm',
+      (alarmo && !da ? gruppe('', [aktion('Aus Alarmo übernehmen', 'data-tu="alarmo"')], 'Übernimmt Sensoren, Zeiten, Sirene und Mitteilungen. Alarmo bleibt unverändert.') : '') +
+      gruppe('Modi', Object.keys(MODI).map(m => weiter('modus/' + m, MODI[m], zeiten(e.modi[m])))) +
+      gruppe('', [
+        weiter('sensoren', 'Sensoren', da || 'Keine', 'sensoren'),
+        weiter('bewegung', 'Bewegung', e.bewegung.regel === 'eins' ? 'Ab einem Raum' : 'Ab zwei Räumen', 'bewegung'),
+        weiter('beialarm', 'Bei Alarm', [e.alarm.sirenen.length && 'Sirene', e.alarm.lichter.length && 'Licht', e.alarm.kameras.length && 'Bild'].filter(Boolean).join(', ') || 'Aus', 'alarm'),
+        weiter('mitteilungen', 'Mitteilungen', anzahl(e.mitteilungen.dienste), 'mitteilungen'),
+        weiter('schloss', 'Schloss', e.schloss.entitaet ? 'An' : 'Aus', 'schloss'),
+        weiter('codes', 'Personen und Codes', personen.length || 'Keine', 'codes'),
+      ])];
+  }
+
+  s_modus(m) {
+    const {einstellungen: e, sensoren} = this.d, k = e.modi[m];
+    const zeiten = w => [...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, w])].sort((a, b) => a - b).map(s => [s, dauer(s)]);
+    const liste = Object.entries(e.sensoren).filter(([, s]) => s.an && !['rauch', 'wasser', 'gas', 'manipulation'].includes(s.art));
+    return [MODI[m],
+      gruppe('', [
+        schalter('Verfügbar', k.an, `data-pfad="modi|${m}|an"`),
+        k.an && wahl('Zeit zum Rausgehen', k.gehen, zeiten(k.gehen), `data-zahl data-pfad="modi|${m}|gehen"`),
+        k.an && wahl('Zeit zum Ausschalten', k.kommen, zeiten(k.kommen), `data-zahl data-pfad="modi|${m}|kommen"`),
+      ]) +
+      (k.an ? gruppe('Überwacht', liste.map(([n, s]) => schalter(sensoren[n].name + (s.art === 'bewegung' ? ' (Bewegung)' : ''), s.modi.includes(m), `data-pfad="sensoren|${E(n)}|modi" data-wert="${m}"`))) : '')];
+  }
+
+  s_sensoren() {
+    const {einstellungen: e, sensoren, auswahl} = this.d;
+    const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
+    return ['Sensoren',
+      GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s))))).join('') +
+      gruppe('', [weiter('neu', 'Sensor hinzufügen', auswahl.sensoren.length)])];
+  }
+
+  s_neu() {
+    const a = this.d.auswahl.sensoren;
+    return ['Sensor hinzufügen', GRUPPEN.map(([t, arten]) => gruppe(t, a.filter(s => arten.includes(s.art)).map(s => aktion(s.name, `data-tu="neu" data-wert="${E(s.id)}"`)))).join('') || '<p class="fuss">Keine weiteren Sensoren gefunden.</p>'];
+  }
+
+  s_sensor(n) {
+    const s = this.d.einstellungen.sensoren[n], x = this.d.sensoren[n];
+    if (!s) return null;
+    const p = 'sensoren|' + E(n), kontakt = ['fenster', 'tuer', 'sonstige'].includes(s.art), immer = !kontakt && s.art !== 'bewegung';
+    return [x.name,
+      gruppe('', [
+        wahl('Art', s.art, Object.entries(ARTEN), `data-pfad="${p}|art"`),
+        text('Zustand', x.lage === 'unklar' ? 'Nicht erreichbar' : kontakt ? (x.lage === 'offen' ? 'Offen' : 'Geschlossen') : x.lage === 'offen' ? 'Erkannt' : 'Ruhig'),
+        x.batterie !== null && text('Batterie', x.batterie ? x.batterie + ' %' : 'Leer'),
+        schalter('Verwenden', s.an, `data-pfad="${p}|an"`),
+      ], immer ? 'Wird immer überwacht, auch bei ausgeschaltetem Alarm.' : '') +
+      (immer ? '' : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
+        (kontakt ? gruppe('', [wahl('Alarm', s.sofort ? 1 : '', [[1, 'Sofort'], ['', 'Nach Countdown']], `data-ja="${p}|sofort"`)], '„Nach Countdown“ lässt Zeit zum Ausschalten, zum Beispiel an der Wohnungstür.') +
+          gruppe('', [wahl('Offen beim Einschalten', s.umgehen ? 1 : '', [[1, 'Übergehen'], ['', 'Nicht einschalten']], `data-ja="${p}|umgehen"`)], 'Übergangene Sensoren werden wieder überwacht, sobald sie geschlossen wurden.')
+          : gruppe('', [feld('Raum', s.raum, x.name, `data-pfad="${p}|raum"`)], 'Melder mit demselben Raum zählen als einer.'))) +
+      gruppe('', [aktion('Sensor entfernen', `data-tu="weg" data-wert="${E(n)}"`, 1)])];
+  }
+
+  s_bewegung() {
+    const {einstellungen: {bewegung: b}, auswahl: a} = this.d;
+    return ['Bewegung',
+      gruppe('', [
+        wahl('Alarm', b.regel, [['zwei', 'Ab zwei Räumen'], ['eins', 'Ab einem Raum']], 'data-pfad="bewegung|regel"'),
+        b.regel === 'zwei' && wahl('Innerhalb von', b.zeit, [...new Set([60, 120, 180, 300, 600, 900, b.zeit])].sort((x, y) => x - y).map(s => [s, s % 60 ? s + ' s' : s / 60 + ' min']), 'data-zahl data-pfad="bewegung|zeit"'),
+      ], b.regel === 'zwei' ? 'Bewegung in nur einem Raum ist ein Hinweis, kein Alarm.' : 'Jede erkannte Bewegung löst Alarm aus.') +
+      gruppe('Pause beim Saugen', a.saugroboter.map(s => schalter(s.name, b.saugroboter.includes(s.id), `data-pfad="bewegung|saugroboter" data-wert="${E(s.id)}"`)), 'Solange der Saugroboter fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.')];
+  }
+
+  s_beialarm() {
+    const {einstellungen: {alarm: k}, auswahl: a} = this.d;
+    const liste = (titel, was, l, fuss) => gruppe(titel, l.map(x => schalter(x.name, k[was].includes(x.id), `data-pfad="alarm|${was}" data-wert="${E(x.id)}"`)), fuss);
+    const schalterliste = a.schalter.filter(x => k.sirenen.includes(x.id));
+    const fremd = k.sirenen.filter(n => !/^(siren|switch)\./.test(n)).map(n => ({id: n, name: n}));
+    return ['Bei Alarm',
+      gruppe('', [wahl('Dauer', k.dauer, [...new Set([60, 120, 180, 300, 600, k.dauer])].filter(Boolean).sort((x, y) => x - y).map(s => [s, s % 60 ? s + ' s' : s / 60 + ' min']).concat([[0, 'Bis zum Ausschalten']]), 'data-zahl data-pfad="alarm|dauer"')], 'Danach bleibt die Anlage eingeschaltet.') +
+      liste('Sirene', 'sirenen', [...a.sirenen, ...schalterliste, ...fremd]) +
+      gruppe('', [weiter('schalter', 'Schaltsteckdose als Sirene', schalterliste.length || ''), k.sirenen.length && schalter('Auch bei Rauch und Wasser', k.sirene_bei_gefahr, 'data-pfad="alarm|sirene_bei_gefahr"')]) +
+      liste('Licht einschalten', 'lichter', a.lichter) +
+      liste('Bild aufs Handy', 'kameras', a.kameras)];
+  }
+
+  s_schalter() {
+    const {einstellungen: {alarm: k}, auswahl: a} = this.d;
+    return ['Schaltsteckdose als Sirene', gruppe('', a.schalter.map(x => schalter(x.name, k.sirenen.includes(x.id), `data-pfad="alarm|sirenen" data-wert="${E(x.id)}"`))) || '<p class="fuss">Keine Schaltsteckdosen gefunden.</p>'];
+  }
+
+  s_mitteilungen() {
+    const {einstellungen: {mitteilungen: k}, auswahl: a} = this.d;
+    return ['Mitteilungen',
+      gruppe('Senden an', a.dienste.map(x => schalter(x.name, k.dienste.includes(x.id), `data-pfad="mitteilungen|dienste" data-wert="${E(x.id)}"`)).concat(k.dienste.length ? [aktion('Testnachricht senden', 'data-tu="test"')] : []), a.dienste.length ? 'Handys mit der Home-Assistant-App erscheinen hier von selbst.' : '') +
+      (a.dienste.length ? '' : '<p class="fuss">Kein Handy gefunden. In der Home-Assistant-App anmelden, dann erscheint es hier.</p>') +
+      gruppe('Mitteilung bei', Object.entries(EREIGNISSE).map(([x, t]) => schalter(t, k.ereignisse[x], `data-pfad="mitteilungen|ereignisse|${x}"`)), 'Alarm, Rauch, Wasser und Gas werden immer gemeldet.')];
+  }
+
+  s_schloss() {
+    const {einstellungen: {schloss: k}, auswahl: a, nuki} = this.d, p = 'data-pfad="schloss|';
+    const mit = (l, leer) => [['', leer], ...l.map(x => [x.id, x.name])];
+    const zeit = (n, w, f) => feld(n, w, '', `${p}${f}"`, 'time');
+    return ['Schloss',
+      gruppe('', [
+        wahl('Schloss', k.entitaet, mit(a.schloesser, 'Keins'), p + 'entitaet"'),
+        k.entitaet && wahl('Türkontakt', k.tuer, mit(a.kontakte, 'Keiner'), p + 'tuer"'),
+      ], a.schloesser.length ? '' : 'Kein Türschloss in Home Assistant gefunden.') +
+      (!k.entitaet ? '' :
+        gruppe('Ausschalten', [
+          schalter('Beim Aufschließen', k.aus, p + 'aus"'),
+          nuki && k.aus && schalter('Ohne Türöffnen wieder an', k.zurueck, p + 'zurueck"'),
+        ], nuki ? 'Gilt für Fingerabdruck, Code, App und Auto Unlock. Öffnet nach Auto Unlock 3 Minuten niemand die Tür, geht der Alarm wieder an.' : 'Dieses Schloss meldet nicht, wer aufschließt. Auch Aufschließen von innen schaltet aus.') +
+        (nuki && k.aus ? gruppe('Von innen aufschließen', [
+          schalter('Schaltet „Nacht“ aus', k.hand_aus, p + 'hand_aus"'),
+          k.hand_aus && zeit('Von', k.hand_von, 'hand_von'), k.hand_aus && zeit('Bis', k.hand_bis, 'hand_bis'),
+        ], 'Außerhalb dieser Zeit und in anderen Modi kommt nur eine Mitteilung.') : '') +
+        (nuki ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(MODI)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
+        gruppe('Am Abend', [
+          schalter('„Nacht“ nach dem Abschließen', k.nacht, p + 'nacht"'),
+          k.nacht && zeit('Von', k.nacht_von, 'nacht_von'), k.nacht && zeit('Bis', k.nacht_bis, 'nacht_bis'),
+        ], 'Schaltet eine Minute nach dem Abschließen von innen ein.'))];
+  }
+
+  s_codes() {
+    const {personen, einstellungen: {code}} = this.d;
+    const stand = p => !p.an ? 'Aus' : p.bis ? (p.bis * 1000 < Date.now() ? 'Abgelaufen' : 'Bis ' + new Date(p.bis * 1000).toLocaleDateString('de-DE', {day: 'numeric', month: 'numeric'})) : '';
+    return ['Personen und Codes',
+      gruppe('Personen', [...personen.map(p => weiter('person/' + p.id, p.name, stand(p))), weiter('person/neu', 'Person hinzufügen', '')], 'Mitteilungen und Verlauf zeigen, wer geschaltet hat.') +
+      gruppe('Code in Home Assistant', [schalter('Beim Ausschalten', code.ausschalten, 'data-pfad="code|ausschalten"'), schalter('Beim Einschalten', code.einschalten, 'data-pfad="code|einschalten"')], personen.length ? 'Apple Home und andere Apps können keinen Code eingeben. Dafür „Beim Ausschalten“ abschalten.' : 'Gilt, sobald eine Person angelegt ist.')];
+  }
+
+  s_person(id) {
+    const neu = id === 'neu', p = neu ? {name: '', an: true, bis: null, ...this.entwurf} : this.d.personen.find(x => x.id === id);
+    if (!p) return null;
+    const tag = p.bis ? new Date(p.bis * 1000 - 1000).toLocaleDateString('sv') : '', d = neu ? 'data-entwurf' : 'data-person';
+    return [neu ? 'Person hinzufügen' : p.name,
+      gruppe('', [
+        feld('Name', p.name, 'Erforderlich', `${d}="name"`),
+        `<label class="zeile"><span>Code</span><input class="wert" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="${neu ? '4 bis 6 Ziffern' : 'Ändern'}" value="${E(neu ? this.entwurf.code : '')}" ${d}="code"></label>`,
+      ]) +
+      gruppe('', [!neu && schalter('Aktiv', p.an, 'data-tu="aktiv"'), feld('Gültig bis', neu ? this.entwurf.bis : tag, '', `${d}="bis"`, 'date')], 'Ohne Datum gilt der Code unbegrenzt. Mit Datum passt er für Gäste.') +
+      (neu ? '<button type="button" class="haupt" data-tu="speichern">Speichern</button>' : gruppe('', [aktion('Person löschen', 'data-tu="loeschen"', 1)]))];
+  }
+
+  // ---- Knöpfe
+
+  async t_neu(id) { await this.tu('sensor_neu', {id}); }
+  async t_weg(id) { await this.tu('aendere', {teil: {sensoren: {[id]: null}}}); }
+  async t_test() { await this.tu('test', {}); }
+  async t_alarmo() {
+    const r = await this.tu('alarmo', {});
+    if (!r) return;
+    const T = {codes: l => `Codes lassen sich nicht übernehmen. Bitte neu anlegen: ${l.join(', ')}.`, bereiche: l => `Nur der erste Bereich wurde übernommen, nicht: ${l.join(', ')}.`, sensoren: l => `Ohne erkennbare Art, bitte selbst hinzufügen: ${l.join(', ')}.`, aktionen: l => `Diese Aktionen fehlen noch: ${l.join(', ')}.`};
+    this.sage((r.hinweise || []).map(([a, l]) => T[a](l)).join(' ') || 'Alles übernommen.');
+  }
+  static bis(tag) { return tag ? new Date(tag + 'T23:59:59').getTime() / 1000 + 1 : null; }
+  personId() { return this.pfad[this.pfad.length - 1].split('/')[1]; }
+  async personFeld(f, w) {
+    if (f === 'code' && !w) return;
+    await this.tu('person', {id: this.personId(), [f]: f === 'bis' ? Seiten.bis(w) : w});
+  }
+  async t_aktiv() { const p = this.d.personen.find(x => x.id === this.personId()); await this.tu('person', {id: p.id, an: !p.an}); }
+  async t_loeschen() { await this.tu('person_weg', {id: this.personId()}); }
+  async t_speichern() {
+    const {name, code, bis} = this.entwurf;
+    if (!name?.trim()) return this.sage('Es fehlt ein Name.');
+    if (await this.tu('person', {name, code: code || '', bis: Seiten.bis(bis)})) this.zurueck();
+  }
+}

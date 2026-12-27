@@ -1,0 +1,120 @@
+// Panel „Sentry“ in der Seitenleiste von Home Assistant
+
+const FASSUNG = new URL(import.meta.url).search;
+const {Seiten} = await import('./pages.js' + FASSUNG);
+await import('./card.js' + FASSUNG);
+
+const STIL = String.raw`*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+:host{color-scheme:light;--grund:#f2f2f7;--karte:#fff;--text:#111113;--leise:#66666e;--linie:rgba(60,60,67,.16);--feld:rgba(118,118,128,.14);--voll:#1c1c1e;--aufvoll:#fff;--blau:#0066d6;--rot:#d70015;--rund:14px;display:block;min-height:100vh;color:var(--text);background:var(--grund);font:400 17px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
+:host([dunkel]){color-scheme:dark;--grund:#000;--karte:#1c1c1e;--text:#f5f5f7;--leise:#9a9aa2;--linie:rgba(235,235,245,.14);--feld:rgba(118,118,128,.28);--voll:#f5f5f7;--aufvoll:#111113;--blau:#409cff;--rot:#ff5a4f}
+[hidden]{display:none!important}
+h1{font-size:32px;line-height:1.15;letter-spacing:-.02em;font-weight:700;margin:12px 4px 20px;outline:0;overflow-wrap:break-word}
+h2{font-size:15px;font-weight:600;color:var(--leise);margin:0 16px 8px}
+p{margin:0 0 14px}
+button,select,input{font:inherit;color:inherit;border:0;background:none}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--blau);outline-offset:-2px}
+.gruppe{margin:0 0 28px}
+.karte{background:var(--karte);border-radius:var(--rund);overflow:hidden}
+.fuss{font-size:14px;line-height:1.4;color:var(--leise);margin:8px 16px 0}
+.zeile{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 16px;text-align:left;color:inherit;text-decoration:none}
+.zeile+.zeile::before{content:"";position:absolute;left:16px;right:0;top:0;border-top:1px solid var(--linie)}
+.zeile>:first-child{flex:1}
+.zeile output{color:var(--leise);text-align:right;overflow-wrap:anywhere}
+.weiter output{flex:none;max-width:60%}
+.weiter:active,.aktion:active{background:var(--feld)}
+.zeile>.ic{flex:none;width:24px;height:24px;fill:none;stroke:var(--leise);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ic+span{flex:1}
+.pf,.zur svg,.leer svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.pf{color:var(--leise);opacity:.65;margin:0 -5px 0 -6px}
+.zeile.aktion{display:flex;color:var(--blau)}
+.zeile.rot{color:var(--rot)}
+.schalter{position:relative;width:52px;height:32px;flex:none;border-radius:16px;background:var(--feld);box-shadow:inset 0 0 0 1px var(--linie);transition:background .2s}
+.schalter::before{content:"";position:absolute;inset:-8px}
+.schalter::after{content:"";position:absolute;left:2px;top:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .2s}
+.schalter[aria-checked=true]{background:#2fb950;box-shadow:none}
+.schalter[aria-checked=true]::after{transform:translateX(20px)}
+select{-webkit-appearance:none;appearance:none;min-height:44px;margin:-4px -4px -4px 0;padding:0 22px 0 8px;border-radius:8px;flex:none;color:var(--leise);text-align:right;text-align-last:right;background:no-repeat right 4px center/11px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 16' fill='none' stroke='%2388888f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3.5-3.5L9 6M2 10l3.5 3.5L9 10'/%3E%3C/svg%3E")}
+select option{color:#111;background:#fff}
+.wert{flex:none;width:60%;min-height:44px;margin:-4px 0;padding:0;border-radius:6px;text-align:right;text-overflow:ellipsis}
+.wert::placeholder,.eingabe::placeholder{color:var(--leise);opacity:.75}
+.haupt{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border-radius:var(--rund);background:var(--voll);color:var(--aufvoll);font-weight:600;text-decoration:none;text-align:center;padding:8px 18px;margin:0 0 28px}
+.haupt.still{background:var(--karte);color:var(--blau)}
+.zur{display:flex;align-items:center;gap:4px;min-height:44px;margin:-8px 0 0 -6px;padding:0 12px 0 0;color:var(--blau)}
+.zur svg{width:22px;height:22px}
+.zur+h1{margin-top:6px}
+.tag{flex:none;min-height:44px;margin:-4px 0;padding:0;color:var(--leise);text-align:right;-webkit-appearance:none;appearance:none}
+.weiter:has(.ic)+.weiter:has(.ic)::before{left:52px}
+.fehler{color:var(--rot);margin:-6px 4px 18px}
+.sperre{margin:-8px 4px 20px}
+main{max-width:520px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+sentry-alarm-card{margin:0 0 32px}
+.menue{width:44px;height:44px;margin:-8px 0 0 -8px;display:none;place-items:center}
+:host([schmal]) .menue{display:grid}
+.menue svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,120px));justify-content:center;background:var(--karte);border-top:1px solid var(--linie);padding:5px 8px calc(5px + env(safe-area-inset-bottom));z-index:3}
+nav button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:48px;font-size:12px;color:var(--leise);border-radius:10px}
+nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+nav [aria-current=true]{color:var(--text);font-weight:600}
+:host(:not([schmal])) .ganz{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
+:host(:not([schmal])) nav{position:sticky;top:0;height:100vh;grid-template-columns:1fr;align-content:start;justify-content:stretch;gap:4px;padding:48px 12px;border:0;border-right:1px solid var(--linie);order:-1}
+:host(:not([schmal])) nav button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;font-size:16px;color:var(--text)}
+:host(:not([schmal])) nav [aria-current=true]{background:var(--feld)}
+:host(:not([schmal])) main{width:100%;max-width:600px;padding:40px 20px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
+
+const BEREICHE = [
+  ['uebersicht', 'Übersicht', '<path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/>'],
+  ['alarm', 'Alarm', '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V6z"/>'],
+  ['codes', 'Codes', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'],
+  ['geraete', 'Geräte', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/>'],
+];
+
+class SentryPanel extends HTMLElement {
+  constructor() {
+    super();
+    const w = this.attachShadow({mode: 'open'});
+    w.innerHTML = `<style>${STIL}</style><div class="ganz"><main><button type="button" class="menue" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div id="oben"></div><div id="seite"></div></main><nav aria-label="Bereiche">${BEREICHE.map(([k, n, z]) => `<button type="button" data-b="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${z}</svg><span>${n}</span></button>`).join('')}</nav></div>`;
+    w.querySelector('.menue').onclick = () => this.dispatchEvent(new Event('hass-toggle-menu', {bubbles: true, composed: true}));
+    w.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) this.bereich(b.dataset.b); };
+    this.seiten = new Seiten(w.getElementById('seite'), (was, daten) => this._hass.callWS({type: 'sentry_alarm/befehl', was, daten}), () => this.gewechselt(), 'uebersicht');
+  }
+
+  set hass(h) {
+    const erst = !this._hass;
+    this._hass = h;
+    this.toggleAttribute('dunkel', !!h.themes?.darkMode);
+    if (this.karte) this.karte.hass = h;
+    if (erst) { this.bereich('uebersicht'); this.lausche(); }
+  }
+  set narrow(n) { this.toggleAttribute('schmal', n); }
+  set panel(p) {}
+  set route(r) {}
+
+  connectedCallback() { if (this._hass) this.lausche(); }
+  disconnectedCallback() { this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
+
+  lausche() {
+    if (this.ab || !this.isConnected) return;
+    this.ab = this._hass.connection.subscribeMessage(() => this.lade(), {type: 'sentry_alarm/zustand'});
+    this.ab.catch(() => { this.ab = null; });
+  }
+
+  async lade() {
+    try { this.seiten.zeige(await this._hass.callWS({type: 'sentry_alarm/daten'})); } catch (e) { this.seiten.sage(e.message); }
+  }
+
+  bereich(b) {
+    this.jetzt = b;
+    this.seiten.wurzel(b);
+  }
+
+  gewechselt() {
+    const w = this.shadowRoot, oben = w.getElementById('oben'), mit = this.jetzt === 'uebersicht' && this.seiten.pfad.length === 1;
+    w.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.b === this.jetzt));
+    if (mit && !this.karte) { this.karte = document.createElement('sentry-alarm-card'); this.karte.hass = this._hass; oben.append(this.karte); }
+    oben.hidden = !mit;
+    scrollTo(0, 0);
+  }
+}
+if (!customElements.get('sentry-alarm-panel')) customElements.define('sentry-alarm-panel', SentryPanel);

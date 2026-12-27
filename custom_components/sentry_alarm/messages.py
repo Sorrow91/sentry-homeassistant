@@ -99,6 +99,9 @@ class Mitteilungen:
             return [("Falscher Code", f"{d['anzahl']} Versuche", "code", False)]
         return []
 
+    async def async_test(self) -> None:
+        await self._sende("Sentry", "Mitteilungen kommen an.", "test", False)
+
     async def _sende(
         self, titel: str, text: str, kennung: str, dringend: bool, bild: str | None = None, leise: bool = False
     ) -> None:

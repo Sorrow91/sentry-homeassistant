@@ -11,21 +11,56 @@
     }
   },
   "entity": {
-    "alarm_control_panel": { "alarm": { "name": "Alarm" } },
+    "alarm_control_panel": {
+      "alarm": {
+        "name": "Alarm"
+      }
+    },
     "binary_sensor": {
-      "gefahr": { "name": "Gefahr" },
-      "stoerung": { "name": "Störung" }
+      "gefahr": {
+        "name": "Gefahr"
+      },
+      "stoerung": {
+        "name": "Störung"
+      }
     }
   },
   "exceptions": {
-    "erst_ausschalten": { "message": "Zum Ändern zuerst den Alarm ausschalten." },
-    "code_fehlt": { "message": "Es fehlt ein Code." },
-    "code_ungueltig": { "message": "Der Code braucht 4 bis 6 Ziffern." },
-    "code_vergeben": { "message": "Dieser Code ist schon vergeben." },
-    "falscher_code": { "message": "Falscher Code." },
-    "gesperrt": { "message": "Zu viele falsche Codes. Noch {sekunden} Sekunden gesperrt." },
-    "abgelehnt_offen": { "message": "Noch offen: {offen}" },
-    "abgelehnt_modus": { "message": "Dieser Modus ist abgeschaltet." },
-    "abgelehnt_alarm": { "message": "Zuerst den Alarm ausschalten." }
+    "erst_ausschalten": {
+      "message": "Zum Ändern zuerst den Alarm ausschalten."
+    },
+    "code_fehlt": {
+      "message": "Es fehlt ein Code."
+    },
+    "code_ungueltig": {
+      "message": "Der Code braucht 4 bis 6 Ziffern."
+    },
+    "code_vergeben": {
+      "message": "Dieser Code ist schon vergeben."
+    },
+    "falscher_code": {
+      "message": "Falscher Code."
+    },
+    "gesperrt": {
+      "message": "Zu viele falsche Codes. Noch {sekunden} Sekunden gesperrt."
+    },
+    "abgelehnt_offen": {
+      "message": "Noch offen: {offen}"
+    },
+    "abgelehnt_modus": {
+      "message": "Dieser Modus ist abgeschaltet."
+    },
+    "abgelehnt_alarm": {
+      "message": "Zuerst den Alarm ausschalten."
+    },
+    "alarmo_fehler": {
+      "message": "Die Einstellungen von Alarmo ließen sich nicht lesen."
+    },
+    "ungueltig": {
+      "message": "Diese Eingabe ist ungültig."
+    },
+    "nicht_bereit": {
+      "message": "Sentry Alarm ist noch nicht gestartet."
+    }
   }
 }

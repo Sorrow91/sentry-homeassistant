@@ -1,0 +1,293 @@
+"""Was die Seiten brauchen, in Home Assistant und am Gerät dasselbe."""
+
+from __future__ import annotations
+
+import time
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
+
+from . import alarmo, names
+from .const import DOMAIN
+from .core import MODI
+from .hub import Anlage
+
+_ART = {
+    "window": "fenster",
+    "garage_door": "tuer",
+    "door": "tuer",
+    "opening": "fenster",
+    "lock": "sonstige",
+    "vibration": "sonstige",
+    "motion": "bewegung",
+    "occupancy": "bewegung",
+    "presence": "bewegung",
+    "moving": "bewegung",
+    "smoke": "rauch",
+    "moisture": "wasser",
+    "gas": "gas",
+    "carbon_monoxide": "gas",
+    "tamper": "manipulation",
+}
+
+
+def _klasse(hass: HomeAssistant, entitaet: str) -> str | None:
+    z = hass.states.get(entitaet)
+    return z.attributes.get("device_class") if z else None
+
+
+@callback
+def _auswahl(a: Anlage) -> dict[str, Any]:
+    """Alles, was sich in Home Assistant dafür eignet."""
+    hass = a.hass
+
+    def liste(*bereiche: str) -> list[dict[str, str]]:
+        return sorted(
+            ({"id": z.entity_id, "name": z.name} for b in bereiche for z in hass.states.async_all(b)),
+            key=lambda x: x["name"].lower(),
+        )
+
+    sensoren = [
+        {"id": z.entity_id, "name": names.name(hass, z.entity_id), "art": art}
+        for z in hass.states.async_all("binary_sensor")
+        if z.entity_id not in a.einstellungen["sensoren"]
+        and not z.entity_id.startswith("binary_sensor.sentry_")
+        and (art := _ART.get(z.attributes.get("device_class") or ""))
+    ]
+    kontakte = [
+        {"id": z.entity_id, "name": names.name(hass, z.entity_id)}
+        for z in hass.states.async_all("binary_sensor")
+        if z.attributes.get("device_class") in ("door", "opening", "window")
+    ]
+    dienste = [
+        {"id": f"notify.{d}", "name": d.removeprefix("mobile_app_").replace("_", " ").title()}
+        for d in hass.services.async_services_for_domain("notify")
+        if d not in ("send_message", "persistent_notification", "notify")
+    ]
+    return {
+        "sensoren": sorted(sensoren, key=lambda x: x["name"].lower()),
+        "kontakte": sorted(kontakte, key=lambda x: x["name"].lower()),
+        "sirenen": liste("siren"),
+        "schalter": liste("switch"),
+        "lichter": liste("light"),
+        "kameras": liste("camera"),
+        "saugroboter": liste("vacuum"),
+        "schloesser": liste("lock"),
+        "dienste": sorted(dienste, key=lambda x: x["name"].lower()),
+    }
+
+
+@callback
+def zustand(a: Anlage) -> dict[str, Any]:
+    """Lage der Anlage, wie sie Karte und Gerät zeigen."""
+    z = a.zentrale
+
+    def namen(liste: list[str]) -> list[str]:
+        return list(dict.fromkeys(names.name(a.hass, n) for n in liste))
+
+    def mit(arten: tuple[str, ...], soll: str) -> list[str]:
+        return namen(
+            [
+                n
+                for n, s in a.einstellungen["sensoren"].items()
+                if s["an"] and s["art"] in arten and a.lage(n) == soll
+            ]
+        )
+
+    return {
+        "zustand": z.zustand,
+        "modus": z.modus,
+        "seit": z.seit,
+        "dauer": z.dauer,
+        "wer": z.wer,
+        "ausloeser": namen(z.ausloeser),
+        "umgangen": namen(z.umgangen),
+        "gefahren": [
+            {"name": names.name(a.hass, n), "art": a.einstellungen["sensoren"][n]["art"]}
+            for n in z.gefahren
+            if n in a.einstellungen["sensoren"]
+        ],
+        "fenster": mit(("fenster", "sonstige"), "offen"),
+        "tueren": mit(("tuer",), "offen"),
+        "bewegung": mit(("bewegung",), "offen"),
+        "unklar": mit(("fenster", "tuer", "sonstige"), "unklar"),
+        "bewegung_unklar": mit(("bewegung",), "unklar"),
+        "modi": [m for m in MODI if a.einstellungen["modi"][m]["an"]],
+        "offen_fuer": {m: namen(z.offen_fuer(m)) for m in MODI},
+        "code_ein": a.code_noetig("einschalten"),
+        "code_aus": a.code_noetig("ausschalten"),
+        "gesperrt": a.pruefer.gesperrt,
+    }
+
+
+async def async_daten(a: Anlage) -> dict[str, Any]:
+    """Alles für die Seiten. Prüfsummen der Codes bleiben hier."""
+    e = a.einstellungen
+    batterien = {n: a.waechter.batterie(n) for n in e["sensoren"]}
+    return {
+        "einstellungen": e,
+        "zustand": zustand(a),
+        "personen": [{k: p.get(k) for k in ("id", "name", "an", "bis")} for p in a.buch["personen"]],
+        "sensoren": {
+            n: {
+                "name": names.name(a.hass, n),
+                "lage": a.lage(n),
+                "batterie": 0 if batterien[n] is True else batterien[n],
+                "stoerung": a.waechter.stoerungen.get(n),
+            }
+            for n in e["sensoren"]
+        },
+        "auswahl": _auswahl(a),
+        "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
+        "alarmo": await alarmo.async_vorhanden(a.hass),
+    }
+
+
+def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
+    art = _ART.get(_klasse(a.hass, entitaet) or "", "sonstige")
+    return {
+        "art": art,
+        "modi": ["abwesend", "urlaub"] if art == "bewegung" else list(MODI),
+        "sofort": art != "tuer",
+        "umgehen": art != "tuer",
+    }
+
+
+async def _async_alarmo(a: Anlage) -> dict[str, Any]:
+    a.nur_ausgeschaltet()
+    try:
+        teil, hinweise = alarmo.lies(await alarmo.async_lade(a.hass), lambda n: _klasse(a.hass, n))
+    except (OSError, KeyError, ValueError, TypeError) as err:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="alarmo_fehler") from err
+    weg = {n: None for n in a.einstellungen["sensoren"] if n not in teil["sensoren"]}
+    teil["sensoren"] = {**weg, **teil["sensoren"]}
+    await a.async_aendere(teil)
+    return {"hinweise": hinweise}
+
+
+_PERSON = vol.Schema(
+    {
+        vol.Optional("id"): str,
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
+        vol.Optional("code"): vol.Any(None, str),
+        vol.Optional("an"): bool,
+        vol.Optional("bis"): vol.Any(None, vol.Coerce(float)),
+    }
+)
+
+
+async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, Any]:
+    """Eine Änderung von einer der Seiten."""
+    try:
+        if was == "aendere":
+            await a.async_aendere(daten["teil"])
+        elif was == "sensor_neu":
+            await a.async_aendere({"sensoren": {daten["id"]: _vorgabe(a, daten["id"])}})
+        elif was == "person":
+            p = _PERSON(daten)
+            if "id" not in p and "name" not in p:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig")
+            return {"id": (await a.async_person(p))["id"]}
+        elif was == "person_weg":
+            await a.async_person_weg(daten["id"])
+        elif was == "alarmo":
+            return await _async_alarmo(a)
+        elif was == "test":
+            await a.mitteilungen.async_test()
+        else:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig")
+    except (vol.Invalid, KeyError, TypeError) as err:
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig") from err
+    return {}
+
+
+# ---- WebSocket
+
+
+def _anlage(hass: HomeAssistant) -> Anlage:
+    for e in hass.config_entries.async_loaded_entries(DOMAIN):
+        if isinstance(e.runtime_data, Anlage):
+            return e.runtime_data
+    raise HomeAssistantError(translation_domain=DOMAIN, translation_key="nicht_bereit")
+
+
+def _darf(hass: HomeAssistant, verbindung: Any, was: str) -> None:
+    """Dieselben Rechte wie an der Entität."""
+    n = er.async_get(hass).async_get_entity_id("alarm_control_panel", DOMAIN, f"{DOMAIN}_alarm")
+    if n is None or not verbindung.user.permissions.check_entity(n, was):
+        raise Unauthorized
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/daten"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _ws_daten(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    verbindung.send_result(msg["id"], await async_daten(_anlage(hass)))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/befehl",
+        vol.Required("was"): str,
+        vol.Optional("daten", default=dict): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _ws_befehl(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    a = _anlage(hass)
+    antwort = await async_befehl(a, msg["was"], msg["daten"])
+    verbindung.send_result(msg["id"], {"antwort": antwort, "daten": await async_daten(a)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/schalten",
+        vol.Optional("modus"): vol.Any(None, vol.In(MODI)),
+        vol.Optional("code"): vol.Any(None, str),
+    }
+)
+@websocket_api.async_response
+async def _ws_schalten(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    """Für die Karte: ohne `modus` wird ausgeschaltet."""
+    a, wer, code = _anlage(hass), verbindung.user.name, msg.get("code")
+    _darf(hass, verbindung, POLICY_CONTROL)
+    if modus := msg.get("modus"):
+        e = await a.async_einschalten(modus, code=code, wer=wer)
+        offen = [names.name(hass, n) for n in e.offen]
+        verbindung.send_result(msg["id"], {"ok": e.ok, "grund": e.grund, "offen": offen})
+        return
+    await a.async_ausschalten(code=code, wer=wer)
+    verbindung.send_result(msg["id"], {"ok": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/zustand"})
+@callback
+def _ws_zustand(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    """Für die Karte: jetzt und bei jeder Änderung."""
+    a = _anlage(hass)
+    _darf(hass, verbindung, POLICY_READ)
+    letzter: dict[str, Any] = {}
+
+    @callback
+    def sende() -> None:
+        nonlocal letzter
+        if (neu := zustand(a)) != letzter:
+            letzter = neu
+            verbindung.send_message(websocket_api.event_message(msg["id"], {**neu, "jetzt": time.time()}))
+
+    verbindung.subscriptions[msg["id"]] = a.lausche(sende)
+    verbindung.send_result(msg["id"])
+    sende()
+
+
+@callback
+def async_melde_an(hass: HomeAssistant) -> None:
+    for befehl in (_ws_daten, _ws_befehl, _ws_schalten, _ws_zustand):
+        websocket_api.async_register_command(hass, befehl)
