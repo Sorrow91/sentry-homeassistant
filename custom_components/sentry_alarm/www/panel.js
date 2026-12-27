@@ -57,6 +57,16 @@ select option{color:#111;background:#fff}
 .sperre{margin:-8px 4px 20px}
 main{max-width:520px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 sentry-alarm-card{margin:0 0 32px}
+.code{position:relative;display:flex;justify-content:center;gap:10px;margin:24px 0 20px}
+.code i{flex:0 1 44px;height:54px;border-radius:12px;background:var(--karte);display:grid;place-items:center}
+.code i.da::after{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
+.code input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:17px}
+.code input:focus~i.dran{box-shadow:0 0 0 2px var(--blau)}
+#sperre>p:not([class]){margin:0 4px 14px}
+#sperre .fuss{margin:0 16px 28px}
+#sperre .mitte{text-align:center}
+#sperre .fehler{text-align:center;margin:0 16px 16px}
+#sperre .haupt.still{margin-top:-16px}
 #oben:not([hidden])+#seite h1{position:absolute;clip-path:inset(50%)}
 .menue{width:44px;height:44px;margin:-8px 0 0 -8px;display:none;place-items:center}
 :host([schmal]) .menue{display:grid}
@@ -79,14 +89,24 @@ const BEREICHE = [
   ['geraete', 'Geräte', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/>'],
 ];
 
+// Dieselben Seiten wie am Gerät. Nach jedem Zeichnen sieht das Panel nach, ob sie geschützt sind
+class PanelSeiten extends Seiten {
+  male() { super.male(); if (this.d) this.gezeichnet(); }
+}
+
 class SentryPanel extends HTMLElement {
   constructor() {
     super();
     const w = this.attachShadow({mode: 'open'});
-    w.innerHTML = `<style>${STIL}</style><div class="ganz"><main><button type="button" class="menue" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div id="oben"></div><div id="seite"></div></main><nav aria-label="Bereiche">${BEREICHE.map(([k, n, z]) => `<button type="button" data-b="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${z}</svg><span>${n}</span></button>`).join('')}</nav></div>`;
+    w.innerHTML = `<style>${STIL}</style><div class="ganz"><main><button type="button" class="menue" aria-label="Menü"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><div id="oben"></div><div id="seite"></div><form id="sperre" hidden></form></main><nav aria-label="Bereiche">${BEREICHE.map(([k, n, z]) => `<button type="button" data-b="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${z}</svg><span>${n}</span></button>`).join('')}</nav></div>`;
     w.querySelector('.menue').onclick = () => this.dispatchEvent(new Event('hass-toggle-menu', {bubbles: true, composed: true}));
     w.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) this.bereich(b.dataset.b); };
-    this.seiten = new Seiten(w.getElementById('seite'), (was, daten) => this._hass.callWS({type: 'sentry_alarm/befehl', was, daten}), () => this.gewechselt(), 'uebersicht');
+    this.seiten = new PanelSeiten(w.getElementById('seite'), (was, daten) => this.befehl(was, daten), () => this.gewechselt(), 'uebersicht');
+    this.seiten.gezeichnet = () => this.gezeichnet();
+    const s = w.getElementById('sperre');
+    s.onsubmit = e => { e.preventDefault(); this.oeffne(); };
+    s.oninput = () => this.stellen();
+    s.onclick = e => { if (e.target.closest('[data-ab]')) this.brichAb(); };
   }
 
   set hass(h) {
@@ -118,8 +138,9 @@ class SentryPanel extends HTMLElement {
   }
 
   bereich(b) {
+    this.brichAb();
     this.jetzt = b;
-    if (b === 'geraete') this.lade();
+    this.lade();
     this.seiten.wurzel(b);
   }
 
@@ -129,6 +150,74 @@ class SentryPanel extends HTMLElement {
     if (mit && !this.karte) { this.karte = document.createElement('sentry-alarm-card'); this.karte.hass = this._hass; oben.append(this.karte); }
     oben.hidden = !mit;
     scrollTo(0, 0);
+  }
+
+  // ---- Schutz mit dem eigenen Code. Geprüft wird in Home Assistant, hier steht nur die Eingabe
+
+  async befehl(was, daten) {
+    const los = () => this._hass.callWS({type: 'sentry_alarm/befehl', was, daten});
+    try { return await los(); } catch (e) {
+      if (e.translation_key !== 'geschuetzt') throw e;
+      // Erst den Code, dann dieselbe Änderung noch einmal
+      if (!this.warte) {
+        this.warte = {};
+        this.warte.fertig = new Promise((ja, nein) => Object.assign(this.warte, {ja, nein}));
+        this.gezeichnet();
+      }
+      await this.warte.fertig;
+      return los();
+    }
+  }
+
+  brichAb() {
+    const w = this.warte;
+    this.warte = null;
+    w?.nein({still: true});
+  }
+
+  gezeichnet() {
+    const w = this.shadowRoot, s = w.getElementById('sperre'), d = this.seiten.d;
+    const zu = !!this.warte || (!d.schutz.offen && ['alarm', 'codes'].includes(this.jetzt)), art = this.warte ? 'warte' : this.jetzt;
+    w.getElementById('seite').hidden = zu;
+    if (!zu) { s.hidden = true; s.replaceChildren(); }
+    else if (s.hidden || s.dataset.art !== art) {
+      s.dataset.art = art;
+      s.hidden = false;
+      s.innerHTML = `<h1>${this.warte ? 'Code eingeben' : BEREICHE.find(b => b[0] === this.jetzt)[1]}</h1><p>Zum Ändern den eigenen Code eingeben.</p>` +
+        `<div class="code"><input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-label="Code">${'<i></i>'.repeat(6)}</div>` +
+        '<p class="fehler" role="alert" hidden></p><p class="fuss mitte">Nach fünf falschen Versuchen ist die Eingabe gesperrt.</p><button class="haupt">Weiter</button>' +
+        (this.warte ? '<button type="button" class="haupt still" data-ab>Abbrechen</button>' : '') +
+        `<p class="fuss">Code vergessen? ${d.geraete.length ? 'Auf der Einstellungsseite von Sentry lässt er sich ändern.' : 'Eine andere Person kann ihn unter „Codes“ ändern.'} Ein Code mit Ablaufdatum genügt hier nicht.</p>`;
+      this.stellen();
+      s.querySelector('input').focus({preventScroll: true});
+      scrollTo(0, 0);
+    }
+    if (this.jetzt === 'codes' && this.seiten.pfad.length === 1 && !d.personen.length) {
+      w.querySelector('#seite .fuss:not(.sperre)').textContent = 'Mit der ersten Person sind Alarm und Codes geschützt. Zum Ändern ist dann ihr Code nötig.';
+    }
+  }
+
+  stellen() {
+    const s = this.shadowRoot.getElementById('sperre'), f = s.querySelector('input');
+    f.value = f.value.replace(/\D/g, '');
+    s.querySelectorAll('i').forEach((k, i) => { k.className = i < f.value.length ? 'da' : i === f.value.length ? 'dran' : ''; });
+  }
+
+  async oeffne() {
+    const s = this.shadowRoot.getElementById('sperre'), f = s.querySelector('input'), p = s.querySelector('.fehler');
+    if (!f.value || this.prueft) return;
+    this.prueft = true;
+    try {
+      const d = await this._hass.callWS({type: 'sentry_alarm/oeffnen', code: f.value}), w = this.warte;
+      this.warte = null;
+      if (w) { w.ja(); this.gezeichnet(); } else this.seiten.zeige(d);
+    } catch (e) {
+      p.textContent = (e.message || 'Das hat nicht geklappt').replace(/([^.!?])$/, '$1.');
+      p.hidden = false;
+      f.value = '';
+      this.stellen();
+      f.focus({preventScroll: true});
+    } finally { this.prueft = false; }
   }
 }
 if (!customElements.get('sentry-alarm-panel')) customElements.define('sentry-alarm-panel', SentryPanel);

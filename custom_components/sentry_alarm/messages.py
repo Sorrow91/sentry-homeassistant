@@ -95,6 +95,11 @@ class Mitteilungen:
             return [("Sensor geöffnet oder entfernt", self._name(d["sensor"]), d["sensor"], True)]
         if art == "stoerung" and will[art]:
             return [(STOERUNG[d["grund"]], self._name(d["sensor"]), d["sensor"], False)]
+        if art == "person":
+            text = {"neu": "{} hinzugefügt", "code": "Neuer Code für {}", "geaendert": "{} geändert", "weg": "{} gelöscht"}
+            return [("Codes geändert", text[d["was"]].format(d["name"]), "codes", False)]
+        if art == "code_geloescht":
+            return [("Code am Display gelöscht", d["geraet"], "code_geloescht", False)]
         if art == "falscher_code" and will[art] and d["anzahl"] % 5 == 3:
             return [("Falscher Code", f"{d['anzahl']} Versuche", "code", False)]
         return []

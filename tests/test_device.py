@@ -7,10 +7,11 @@ import json
 from types import SimpleNamespace
 
 from aioesphomeapi import HomeassistantServiceCall
+from homeassistant.exceptions import ServiceValidationError
 import pytest
 from test_hub import FLUR, KUECHE, RAUCH, h  # noqa: F401
 
-from custom_components.sentry_alarm import codes, device
+from custom_components.sentry_alarm import button, codes, device
 
 
 class Verbindung:
@@ -185,6 +186,36 @@ async def test_adresse_der_seite_mit_port(h) -> None:  # noqa: F811
     psk = base64.b64encode(b"x" * 32).decode()
     for host, soll in (("10.0.0.5:8090", "10.0.0.5"), ("[fd00::1]", "fd00::1"), ("sentry-1.local", "sentry-1.local")):
         assert device.verbindung(h.hass, {"host": host, "psk": psk}).address == soll
+
+
+def _knopf(g, name: str):
+    g.client.gedrueckt = []
+    g.client.button_command = g.client.gedrueckt.append
+    info = SimpleNamespace(key=5, name=name, object_id="k", icon="", entity_category=0, disabled_by_default=False)
+    return button.Knopf(g, info)
+
+
+async def test_code_loeschen_wird_gemeldet(g) -> None:
+    await _knopf(g, "Code löschen").async_press()
+    await g.h.fertig()
+    assert g.client.gedrueckt == [5]
+    assert g.h.texte() == [("Code am Display gelöscht", "Sentry")]
+
+
+async def test_code_loeschen_nur_bei_ausgeschaltetem_alarm(g) -> None:
+    await g.h.tu("alarm_arm_away")
+    g.h.rufe.clear()
+    k = _knopf(g, "Code löschen")
+    with pytest.raises(ServiceValidationError):
+        await k.async_press()
+    assert (g.client.gedrueckt, g.h.texte()) == ([], [])
+
+
+async def test_andere_knoepfe_gehen_immer(g) -> None:
+    await g.h.tu("alarm_arm_away")
+    g.h.rufe.clear()
+    await _knopf(g, "Neu starten").async_press()
+    assert (g.client.gedrueckt, g.h.texte()) == ([5], [])
 
 
 def test_summe_wie_am_geraet() -> None:

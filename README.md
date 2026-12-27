@@ -2,7 +2,7 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.0.3, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.1.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 
@@ -12,6 +12,7 @@ Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeige
 - Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken
 - Mitteilungen über die Home-Assistant-App, auch bei leerer Batterie oder stummem Sensor
 - Eigener Code je Person, auf Wunsch mit Ablaufdatum
+- Einstellungen und Codes in Home Assistant nur mit eigenem Code ändern
 - Mit dem Türschloss ein- und ausschalten
 - Runde Karte mit Ziffernfeld fürs Dashboard
 - Sensoren, Zeiten und Mitteilungen aus Alarmo übernehmen
@@ -26,6 +27,16 @@ Nötig ist Home Assistant ab 2026.12.
 3. In der Seitenleiste unter „Sentry“ steht alles Weitere.
 
 Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten.
+
+## Codes schützen
+
+Sobald eine Person ohne Ablaufdatum angelegt ist, lassen sich Einstellungen und Codes in Home Assistant nur noch mit einem solchen Code ändern. Der Zugang bleibt fünf Minuten offen, nur für die eigene Anmeldung. Änderungen an Personen kommen als Mitteilung aufs Handy.
+
+Code vergessen: Auf der Einstellungsseite des Geräts einen neuen vergeben. Ohne Gerät Home Assistant anhalten, die Datei `config/.storage/sentry_alarm.einstellungen` löschen und Sentry Alarm neu einstellen.
+
+Das schützt nicht vor jemandem, der Home Assistant verwaltet und die Integration entfernt oder ihre Dateien ändert. Dafür Home Assistant selbst mit einem starken Passwort und Zwei-Faktor-Anmeldung sichern.
+
+## Gut zu wissen
 
 Läuft Home Assistant nicht, überwacht die Alarmanlage nichts. Ein Sentry-Gerät kann dafür den Notbetrieb nutzen.
 

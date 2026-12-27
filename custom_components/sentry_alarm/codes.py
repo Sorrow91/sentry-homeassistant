@@ -72,11 +72,12 @@ class Pruefer:
         """Restliche Sperre in Sekunden."""
         return max(0, round(self._gesperrt_bis - self._jetzt()))
 
-    def pruefe(self, code: Any) -> Antwort:
+    def pruefe(self, code: Any, *, unbegrenzt: bool = False) -> Antwort:
+        """Mit `unbegrenzt` zählt ein Code mit Ablaufdatum als falsch."""
         if self.gesperrt:
             return Antwort(gesperrt=self.gesperrt)
         p = _finde(self.buch, code) if gueltig(code) else None
-        if p and p.get("an", True) and (not p.get("bis") or self._jetzt() < p["bis"]):
+        if p and p.get("an", True) and (not p.get("bis") or (not unbegrenzt and self._jetzt() < p["bis"])):
             self.fehler = self._stufe = 0
             return Antwort(p)
         self.fehler += 1

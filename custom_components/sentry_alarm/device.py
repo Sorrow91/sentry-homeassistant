@@ -230,6 +230,11 @@ class Geraet:
             **{k: z[k] for k in ("fenster", "tueren", "unklar", "bewegung", "bewegung_unklar", "modi", "gefahren")},
         }
 
+    @property
+    def eingeschaltet(self) -> bool:
+        """Ist die angezeigte Alarmanlage eingeschaltet?"""
+        return (self._stand() or {}).get("zustand", "disarmed") not in ("disarmed", "unavailable", "unknown")
+
     def _personen(self) -> dict[str, Any]:
         a = self.anlage
         if self.fremd or not a:

@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from datetime import timedelta
+from functools import partial
 import logging
 import time
-from typing import Any
+from typing import Any, NoReturn
 import uuid
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
@@ -36,6 +38,7 @@ _OFFEN = {"on", "open", "opening", "unlocked"}
 _ZU = {"off", "closed", "locked"}
 _SAUGT = {"cleaning", "returning", "on"}
 _NACHSEHEN = timedelta(minutes=10)
+OFFEN_BLEIBT = 300
 
 
 def lage(zustand: str | None) -> str:
@@ -59,6 +62,8 @@ class Anlage:
         self._konfig: dict[str, Any] = {}
         self.zentrale = Zentrale(self._konfig, time.time, self._gemeldet)
         self.pruefer = codes.Pruefer(self.buch, time.time)
+        self._pruefung = asyncio.Lock()
+        self._offen: dict[str, tuple[float, str]] = {}
         self.mitteilungen = Mitteilungen(self)
         self.ausgaben = Ausgaben(self)
         self.waechter = Waechter(self)
@@ -183,30 +188,63 @@ class Anlage:
             personen.append(neu)
         await self._async_sichere()
         self._geaendert()
+        self.melde("person", was="neu" if alt is None else "code" if code else "geaendert", name=neu["name"])
         return neu
 
     async def async_person_weg(self, kennung: str) -> None:
         self.nur_ausgeschaltet()
+        weg = [p for p in self.buch["personen"] if p["id"] == kennung]
         self.buch["personen"][:] = [p for p in self.buch["personen"] if p["id"] != kennung]
         await self._async_sichere()
         self._geaendert()
+        for p in weg:
+            self.melde("person", was="weg", name=p["name"])
+
+    @property
+    def _unbegrenzt(self) -> set[str]:
+        """Personen, deren Code nicht abläuft."""
+        return {p["id"] for p in self.buch["personen"] if p.get("an", True) and not p.get("bis")}
+
+    @property
+    def geschuetzt(self) -> bool:
+        """Ohne angelegte Person wird nie ein Code verlangt, sonst käme keiner mehr hinein."""
+        return bool(self._unbegrenzt)
 
     def code_noetig(self, wofuer: str) -> bool:
-        """Ohne angelegte Person wird nie ein Code verlangt, sonst käme keiner mehr hinein."""
-        return self.einstellungen["code"][wofuer] and any(
-            p.get("an", True) and not p.get("bis") for p in self.buch["personen"]
-        )
+        return self.einstellungen["code"][wofuer] and self.geschuetzt
 
-    async def _async_wer(self, code: str | None, wofuer: str) -> str | None:
-        if not code and not self.code_noetig(wofuer):
-            return None
-        antwort = await self.hass.async_add_executor_job(self.pruefer.pruefe, code)
+    # ---- Schutz der Einstellungen in Home Assistant
+
+    def offen(self, anmeldung: str | None) -> bool:
+        """Darf diese Anmeldung gerade ändern?"""
+        if not self.geschuetzt:
+            return True
+        bis, person = self._offen.get(anmeldung or "", (0.0, ""))
+        return time.time() < bis and person in self._unbegrenzt
+
+    def oeffne(self, anmeldung: str | None, person: str) -> None:
+        jetzt = time.time()
+        self._offen = {k: v for k, v in self._offen.items() if v[0] > jetzt}
+        if anmeldung:
+            self._offen[anmeldung] = (jetzt + OFFEN_BLEIBT, person)
+
+    async def async_oeffnen(self, anmeldung: str | None, code: str) -> None:
+        """Mit einem Code ohne Ablaufdatum lässt sich eine Weile alles ändern."""
+        antwort = await self._async_pruefe(code, unbegrenzt=True)
+        if not antwort.person:
+            self._abgelehnt(antwort)
+        self.oeffne(anmeldung, antwort.person["id"])
+
+    async def _async_pruefe(self, code: str | None, *, unbegrenzt: bool = False) -> codes.Antwort:
+        # Nacheinander, sonst rutschen viele gleichzeitige Versuche an der Sperre vorbei
+        async with self._pruefung:
+            antwort = await self.hass.async_add_executor_job(
+                partial(self.pruefer.pruefe, code, unbegrenzt=unbegrenzt)
+            )
         self._sichere_stand()
-        if antwort.person:
-            return antwort.person["name"]
-        if not self.code_noetig(wofuer):
-            # Manche Karten schicken immer etwas mit
-            return None
+        return antwort
+
+    def _abgelehnt(self, antwort: codes.Antwort) -> NoReturn:
         if self.pruefer.fehler:
             self._gemeldet("falscher_code", {"anzahl": self.pruefer.fehler})
         if antwort.gesperrt:
@@ -216,6 +254,17 @@ class Anlage:
                 translation_placeholders={"sekunden": str(antwort.gesperrt)},
             )
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="falscher_code")
+
+    async def _async_wer(self, code: str | None, wofuer: str) -> str | None:
+        if not code and not self.code_noetig(wofuer):
+            return None
+        antwort = await self._async_pruefe(code)
+        if antwort.person:
+            return antwort.person["name"]
+        if not self.code_noetig(wofuer):
+            # Manche Karten schicken immer etwas mit
+            return None
+        self._abgelehnt(antwort)
 
     # ---- Befehle
 

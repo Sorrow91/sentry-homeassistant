@@ -81,6 +81,9 @@
     "falscher_code": {
       "message": "Falscher Code."
     },
+    "geschuetzt": {
+      "message": "Zum Ändern den eigenen Code eingeben."
+    },
     "gesperrt": {
       "message": "Zu viele falsche Codes. Noch {sekunden} Sekunden gesperrt."
     },

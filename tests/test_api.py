@@ -1,5 +1,6 @@
 """Daten für die Seiten, am Gerät wie in Home Assistant."""
 
+import asyncio
 import json
 from types import SimpleNamespace
 
@@ -98,7 +99,7 @@ async def test_alarmo_uebernehmen(h, pfad):
 async def test_seiten_nur_fuer_verwalter(h):
     from homeassistant.components import websocket_api
     befehle = h.hass.data[websocket_api.DOMAIN]
-    assert {b for b in befehle if b.startswith("sentry_alarm/")} == {"sentry_alarm/daten", "sentry_alarm/befehl", "sentry_alarm/schalten", "sentry_alarm/zustand"}
+    assert {b for b in befehle if b.startswith("sentry_alarm/")} == {"sentry_alarm/daten", "sentry_alarm/befehl", "sentry_alarm/oeffnen", "sentry_alarm/schalten", "sentry_alarm/zustand"}
 
 
 class Verbindung:
@@ -125,3 +126,119 @@ async def test_karte_ohne_rechte_bekommt_nichts(h):
     from homeassistant.exceptions import Unauthorized
     with pytest.raises(Unauthorized):
         api._ws_zustand(h.hass, Verbindung(False), {"id": 1})
+
+
+# ---- Schutz der Seiten in Home Assistant
+
+
+class Verwalter(Verbindung):
+    """Eine Anmeldung als Verwalter, wie sie die Seiten in Home Assistant benutzen."""
+
+    def __init__(self, h, anmeldung):
+        super().__init__(True)
+        self.h, self.refresh_token_id = h, anmeldung
+        self.user.is_admin = True
+
+    def async_handle_exception(self, _msg, err):
+        self.raus.append(err.translation_key)
+
+    async def __call__(self, typ, /, **daten):
+        from homeassistant.components import websocket_api
+        f, schema = self.h.hass.data[websocket_api.DOMAIN][f"sentry_alarm/{typ}"]
+        msg = {"id": 1, "type": f"sentry_alarm/{typ}", **daten}
+        f(self.h.hass, self, schema(msg) if schema else msg)
+        await self.h.hass.async_block_till_done(wait_background_tasks=True)
+        return self.raus.pop()
+
+
+@pytest.fixture
+def ws(h):
+    return Verwalter(h, "handy")
+
+
+NEU = {"was": "person", "daten": {"name": "Fremd", "code": "9999"}}
+
+
+async def test_ohne_person_ist_nichts_geschuetzt(h, ws):
+    assert (await ws("daten"))["schutz"] == {"noetig": False, "offen": True}
+    assert (await ws("befehl", was="aendere", daten={"teil": {"code": {"ausschalten": False}}}))["antwort"] == {}
+
+
+async def test_erste_person_schaltet_den_schutz_ein_und_bleibt_selbst_drin(h, ws):
+    r = await ws("befehl", was="person", daten={"name": "Anna", "code": "1234"})
+    assert r["daten"]["schutz"] == {"noetig": True, "offen": True}
+    assert [p["name"] for p in r["daten"]["personen"]] == ["Anna"]
+
+
+@pytest.mark.parametrize("befehl", [NEU, {"was": "aendere", "daten": {"teil": {"code": {"ausschalten": False}}}}, {"was": "person_weg", "daten": {"id": "x"}}, {"was": "alarmo"}])
+async def test_ohne_code_laesst_sich_nichts_aendern(h, ws, befehl):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    assert await ws("befehl", **befehl) == "geschuetzt"
+    assert [p["name"] for p in h.a.buch["personen"]] == ["Anna"]
+
+
+async def test_ohne_code_sind_die_personen_nicht_zu_sehen(h, ws):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    d = await ws("daten")
+    assert (d["personen"], d["schutz"]) == ([], {"noetig": True, "offen": False})
+    assert KUECHE in d["sensoren"]
+
+
+async def test_mit_code_fuenf_minuten_offen(h, ws, monkeypatch):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    d = await ws("oeffnen", code="1234")
+    assert d["schutz"]["offen"]
+    assert [p["name"] for p in d["personen"]] == ["Anna"]
+    assert (await ws("befehl", **NEU))["antwort"]["id"]
+    jetzt = api.time.time()
+    monkeypatch.setattr(api.time, "time", lambda: jetzt + 301)
+    assert await ws("befehl", was="test") == "geschuetzt"
+
+
+async def test_offen_nur_fuer_diese_anmeldung(h, ws):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await ws("oeffnen", code="1234")
+    assert await Verwalter(h, "fremd")("befehl", **NEU) == "geschuetzt"
+
+
+async def test_abgeschaltete_person_ist_sofort_draussen(h, ws):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    b = await h.a.async_person({"name": "Ben", "code": "5678"})
+    await ws("oeffnen", code="5678")
+    await h.a.async_person({"id": b["id"], "an": False})
+    assert await ws("befehl", was="test") == "geschuetzt"
+
+
+async def test_falsche_codes_sperren_und_werden_gemeldet(h, ws):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.fertig()
+    h.rufe.clear()
+    r = [await ws("oeffnen", code="0000") for _ in range(5)]
+    assert r == ["falscher_code"] * 4 + ["gesperrt"]
+    assert await ws("oeffnen", code="1234") == "gesperrt"
+    assert h.texte() == [("Falscher Code", "3 Versuche")]
+
+
+async def test_code_mit_ablaufdatum_genuegt_nicht(h, ws):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.a.async_person({"name": "Gast", "code": "5678", "bis": api.time.time() + 1000})
+    assert await ws("oeffnen", code="0000") == "falscher_code"
+    assert await ws("oeffnen", code="5678") == "falscher_code"
+    # Sonst ließe sich die Sperre mit einem Gastcode immer wieder zurücksetzen
+    assert h.a.pruefer.fehler == 2
+
+
+async def test_aenderungen_an_codes_kommen_aufs_handy(h):
+    p = await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.a.async_person({"id": p["id"], "code": "4321"})
+    await h.a.async_person({"id": p["id"], "an": False})
+    await h.a.async_person_weg(p["id"])
+    await h.a.async_person_weg("gibtsnicht")
+    await h.fertig()
+    assert h.texte() == [("Codes geändert", t) for t in ("Anna hinzugefügt", "Neuer Code für Anna", "Anna geändert", "Anna gelöscht")]
+
+
+async def test_viele_codes_gleichzeitig_umgehen_die_sperre_nicht(h):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await asyncio.gather(*(h.a.async_oeffnen("x", f"00{n:02}") for n in range(20)), return_exceptions=True)
+    assert h.a.pruefer.fehler == 5

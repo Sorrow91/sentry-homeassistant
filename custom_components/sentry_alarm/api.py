@@ -249,11 +249,28 @@ def _darf(hass: HomeAssistant, verbindung: Any, was: str) -> None:
         raise Unauthorized
 
 
+async def _daten_geschuetzt(a: Anlage, anmeldung: str | None) -> dict[str, Any]:
+    """Wer keinen Code eingegeben hat, sieht auch nicht, wer einen hat."""
+    offen = a.offen(anmeldung)
+    d = await async_daten(a)
+    return {**d, "personen": d["personen"] if offen else [], "schutz": {"noetig": a.geschuetzt, "offen": offen}}
+
+
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/daten"})
 @websocket_api.require_admin
 @websocket_api.async_response
 async def _ws_daten(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
-    verbindung.send_result(msg["id"], await async_daten(_anlage(hass)))
+    verbindung.send_result(msg["id"], await _daten_geschuetzt(_anlage(hass), verbindung.refresh_token_id))
+
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/oeffnen", vol.Required("code"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _ws_oeffnen(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    """Mit dem eigenen Code lassen sich die Einstellungen ändern."""
+    a = _anlage(hass)
+    await a.async_oeffnen(verbindung.refresh_token_id, msg["code"])
+    verbindung.send_result(msg["id"], await _daten_geschuetzt(a, verbindung.refresh_token_id))
 
 
 @websocket_api.websocket_command(
@@ -266,9 +283,15 @@ async def _ws_daten(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -
 @websocket_api.require_admin
 @websocket_api.async_response
 async def _ws_befehl(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
-    a = _anlage(hass)
+    a, anmeldung = _anlage(hass), verbindung.refresh_token_id
+    if not a.offen(anmeldung):
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="geschuetzt")
+    vorher = a.geschuetzt
     antwort = await async_befehl(a, msg["was"], msg["daten"])
-    verbindung.send_result(msg["id"], {"antwort": antwort, "daten": await async_daten(a)})
+    if a.geschuetzt and not vorher:
+        # Wer die erste Person anlegt, kennt ihren Code
+        a.oeffne(anmeldung, antwort["id"])
+    verbindung.send_result(msg["id"], {"antwort": antwort, "daten": await _daten_geschuetzt(a, anmeldung)})
 
 
 @websocket_api.websocket_command(
@@ -314,5 +337,5 @@ def _ws_zustand(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> No
 
 @callback
 def async_melde_an(hass: HomeAssistant) -> None:
-    for befehl in (_ws_daten, _ws_befehl, _ws_schalten, _ws_zustand):
+    for befehl in (_ws_daten, _ws_befehl, _ws_oeffnen, _ws_schalten, _ws_zustand):
         websocket_api.async_register_command(hass, befehl)
