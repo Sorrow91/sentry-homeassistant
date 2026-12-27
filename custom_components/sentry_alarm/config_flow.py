@@ -90,7 +90,8 @@ class SentryAlarmFlow(ConfigFlow, domain=DOMAIN):
     # ---- Gerät finden
 
     async def async_step_zeroconf(self, discovery_info: ZeroconfServiceInfo) -> ConfigFlowResult:
-        self._host = discovery_info.host
+        ip = discovery_info.ip_address
+        self._host = f"[{ip}]" if ip.version == 6 else str(ip)
         if discovery_info.port not in (None, 80):
             self._host += f":{discovery_info.port}"
         self._mac = str(discovery_info.properties.get("mac", "")).lower()

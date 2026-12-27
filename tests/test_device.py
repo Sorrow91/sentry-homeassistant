@@ -181,6 +181,12 @@ async def test_andere_alarmanlage_nur_anzeigen(g) -> None:
     assert g.client.letzter("personen")["personen"] == []
 
 
+async def test_adresse_der_seite_mit_port(h) -> None:  # noqa: F811
+    psk = base64.b64encode(b"x" * 32).decode()
+    for host, soll in (("10.0.0.5:8090", "10.0.0.5"), ("[fd00::1]", "fd00::1"), ("sentry-1.local", "sentry-1.local")):
+        assert device.verbindung(h.hass, {"host": host, "psk": psk}).address == soll
+
+
 def test_summe_wie_am_geraet() -> None:
     salz = bytes(range(16))
     s = hashlib.sha256(salz + b"1234").digest()

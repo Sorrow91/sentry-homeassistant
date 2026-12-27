@@ -26,6 +26,7 @@ from aioesphomeapi import (
     RequiresEncryptionAPIError,
     UserService,
 )
+from yarl import URL
 
 from homeassistant.components import zeroconf
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -52,7 +53,8 @@ _ZUSTAND = {AUS: "disarmed", GEHT: "arming", KOMMT: "pending", ALARM: "triggered
 
 def verbindung(hass: HomeAssistant, daten: dict[str, Any]) -> APIClient:
     return APIClient(
-        daten["host"],
+        # Gespeichert ist die Adresse der Einstellungsseite, bei Bedarf mit Port
+        URL(f"http://{daten['host']}").host or "",
         daten.get("api_port", API_PORT),
         client_info="Sentry Alarm",
         noise_psk=daten["psk"],
