@@ -104,14 +104,7 @@ const BEREICHE = [
 const E = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const PFEIL = '<svg class="pf" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const weiter = (seite, name, wert = '') => `<button type="button" class="zeile weiter" data-seite="${E(seite)}"><span>${E(name)}</span><output>${E(wert)}</output>${PFEIL}</button>`;
-const gruppe = (titel, zeilen, fuss) => zeilen.length ? `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte">${zeilen.join('')}</div>${fuss ? `<p class="fuss">${E(fuss)}</p>` : ''}</div>` : '';
-
-const KREIS = {weg: ['var(--rot)', 'M7 12h10'], dazu: ['#2fb950', 'M7 12h10M12 7v10']};
-const kreis = k => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${KREIS[k][0]}"/><path d="${KREIS[k][1]}"/></svg>`;
-const MODI = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'};
-const GRUPPEN = [['Türen', ['tuer']], ['Fenster', ['fenster', 'sonstige']], ['Bewegung', ['bewegung']]];
-const IMMER = ['rauch', 'wasser', 'gas', 'manipulation'];
-const ADRESSE = {zigbee: 'Zigbee-Adresse', mac: 'MAC-Adresse', bluetooth: 'Bluetooth-Adresse', upnp: 'UPnP-Adresse'};
+const gruppe = (titel, zeilen) => `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte">${zeilen.join('')}</div></div>`;
 
 // Dieselben Seiten wie am Gerät. Nach jedem Zeichnen sieht das Panel nach, ob sie geschützt sind
 class PanelSeiten extends Seiten {
@@ -126,80 +119,14 @@ class PanelSeiten extends Seiten {
     this.gezeichnet();
   }
 
-  // Kameras stehen hier bei den Sensoren statt unter „Bei Alarm“
-  ohneKameras(seite) {
-    const d = this.d, e = d.einstellungen;
-    this.d = {...d, einstellungen: {...e, alarm: {...e.alarm, kameras: []}}, auswahl: {...d.auswahl, kameras: []}};
-    try { return seite(); } finally { this.d = d; }
-  }
-  s_alarm() { return this.ohneKameras(() => super.s_alarm()); }
-  s_beialarm() { return this.ohneKameras(() => super.s_beialarm()); }
-
-  s_sensoren() {
-    const [titel, inhalt] = super.s_sensoren(), da = this.d.einstellungen.alarm.kameras, frei = this.freieKameras().length;
-    const kameras = gruppe('Kameras', [...da.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm')), ...(frei ? [weiter('kameraneu', 'Kamera hinzufügen', frei)] : [])]);
-    // Vor „Sensor hinzufügen“, das steht immer zuletzt
-    const i = inhalt.lastIndexOf('<div class="gruppe">');
-    return [titel, inhalt.slice(0, i) + kameras + inhalt.slice(i)];
-  }
-
-  // ---- Geräte je Modus
-
-  s_modus(m) {
-    const [titel, inhalt] = super.s_modus(m), {einstellungen: e, sensoren} = this.d;
-    if (!e.modi[m].an) return [titel, inhalt];
-    const alle = Object.entries(e.sensoren), da = GRUPPEN.flatMap(([, arten]) => alle.filter(([, s]) => s.an && arten.includes(s.art) && s.modi.includes(m)));
-    const zeilen = da.map(([n, s]) => {
-      const x = sensoren[n], name = x.name + (s.art === 'bewegung' ? ' (Bewegung)' : ''), offen = x.lage === 'offen';
-      return `<div class="zeile mit"><button type="button" class="rund" aria-label="${E(name)} entfernen" data-pfad="sensoren|${E(n)}|modi" data-wert="${m}">${kreis('weg')}</button>` +
-        `<button type="button" class="auf" data-seite="sensor/${E(n)}"><span>${E(name)}</span><output>${x.lage === 'unklar' ? 'Nicht erreichbar' : s.art === 'bewegung' ? (offen ? 'Erkannt' : '') : offen ? 'Offen' : 'Zu'}</output>${PFEIL}</button></div>`;
-    });
-    const immer = alle.some(([, s]) => s.an && IMMER.includes(s.art)) ? '<p class="fuss">Rauch, Wasser, Gas und Manipulation werden immer überwacht.</p>' : '';
-    return [titel, inhalt.split('<div class="gruppe"><h2>Überwacht</h2>')[0] + `<div class="gruppe"><h2>Überwacht</h2><div class="karte">${zeilen.join('')}${weiter('dazu/' + m, 'Geräte hinzufügen').replace('zeile weiter', 'zeile weiter blau')}</div>${immer}</div>`];
-  }
-  s_dazu(m) {
-    const {einstellungen: e, sensoren, auswahl} = this.d, alle = Object.entries(e.sensoren);
-    const dazu = (name, daten) => `<button type="button" class="zeile mit" ${daten}><span class="rund">${kreis('dazu')}</span><span>${E(name)}</span></button>`;
-    const neu = auswahl.sensoren.filter(s => !IMMER.includes(s.art));
-    return ['Geräte hinzufügen', (GRUPPEN.map(([t, arten]) => gruppe(t, alle.filter(([, s]) => s.an && arten.includes(s.art) && !s.modi.includes(m)).map(([n]) => dazu(sensoren[n].name, `data-pfad="sensoren|${E(n)}|modi" data-wert="${m}"`)))).join('') +
-      gruppe('Noch nicht in Sentry', neu.map(s => dazu(s.name, `data-tu="dazu" data-wert="${E(s.id)}"`)), `Kommen auch unter „Sensoren“ dazu und werden zuerst nur bei „${MODI[m]}“ überwacht.`)) || '<p class="fuss">Keine weiteren Geräte gefunden.</p>'];
-  }
-  async t_dazu(id) { await this.tu('sensor_neu', {id, modus: this.pfad.at(-1).split('/')[1]}); }
-
-  // ---- Gerät hinter einem Sensor oder einer Kamera
-
-  s_sensor(n) {
-    const seite = super.s_sensor(n);
-    if (!seite) return null;
-    const i = seite[1].lastIndexOf('<div class="gruppe">');
-    return [seite[0], seite[1].slice(0, i) + this.geraet(n) + seite[1].slice(i)];
-  }
-  geraet(n) {
-    const g = this.d.herkunft[n];
-    if (!g) return '';
-    const zeilen = [['Name', g.name], ['Bereich', g.bereich], ['Hersteller', g.hersteller], ['Modell', g.modell], ['Version', g.version], ['Hardware', g.hardware], ['Seriennummer', g.seriennummer],
-      ...(g.adressen || []).map(([art, w]) => [ADRESSE[art] || 'Adresse', w]), ['Verbunden über', g.ueber], ['Entität', n]];
-    return gruppe('Gerät', [...zeilen.filter(z => z[1]).map(([k, w]) => `<div class="zeile"><div>${k}</div><output class="kopierbar">${E(w)}</output></div>`),
-      ...(g.geraet ? [`<button type="button" class="zeile aktion" data-tu="geraet" data-wert="${E(g.geraet)}">In Home Assistant öffnen</button>`] : [])]);
-  }
+  oeffnen(g) { return g.geraet && `<button type="button" class="zeile aktion" data-tu="geraet" data-wert="${E(g.geraet)}">In Home Assistant öffnen</button>`; }
   t_geraet(id) {
     history.pushState(null, '', '/config/devices/device/' + encodeURIComponent(id));
     window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}}));
   }
-
-  kameraName(n) { return this.d.auswahl.kameras.find(k => k.id === n)?.name || n; }
-  freieKameras() { return this.d.auswahl.kameras.filter(k => !this.d.einstellungen.alarm.kameras.includes(k.id)); }
-
-  s_kamera(n) {
-    if (!this.d.einstellungen.alarm.kameras.includes(n)) return null;
+  kameraBilder(n) {
     const l = this.bilder || [], neu = l.find(b => b.id === n);
-    return [this.kameraName(n), '<p class="fuss gruppe">Schickt bei Alarm ein Bild aufs Handy.</p>' + (neu ? this.bild(neu, 'Letztes Bild') : '') +
-      (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '') +
-      this.geraet(n) +
-      gruppe('', [`<button type="button" class="zeile aktion rot" data-pfad="alarm|kameras" data-wert="${E(n)}">Kamera entfernen</button>`])];
-  }
-  s_kameraneu() {
-    return ['Kamera hinzufügen', gruppe('', this.freieKameras().map(k => `<button type="button" class="zeile aktion" data-pfad="alarm|kameras" data-wert="${E(k.id)}">${E(k.name)}</button>`)) || '<p class="fuss">Keine weiteren Kameras gefunden.</p>'];
+    return (neu ? this.bild(neu, 'Letztes Bild') : '') + (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '');
   }
 
   // Nur im Panel: Bilder der Kameras bei Alarm

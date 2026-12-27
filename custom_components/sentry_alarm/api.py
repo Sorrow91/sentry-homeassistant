@@ -158,11 +158,36 @@ def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
     return liste
 
 
+def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
+    """Auf den Seiten ist Platz: Gleiche Namen werden ausgeschrieben, am runden Display bleibt der Raum."""
+    sensoren, neue = d["sensoren"], d["auswahl"]["sensoren"]
+    alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *a.einstellungen["alarm"]["kameras"])}
+    vorschlag = {x["id"]: names.herkunft(a.hass, x["id"]) for x in neue}
+    arten = {n: _GRUPPE.get(s["art"], s["art"]) for n, s in a.einstellungen["sensoren"].items()}
+
+    def mehrfach(eintraege: list[tuple[str, dict[str, Any]]]) -> list[tuple[dict[str, Any], str]]:
+        zahl = Counter((g, x["name"]) for g, x in eintraege)
+        return [(x, g) for g, x in eintraege if zahl[g, x["name"]] > 1]
+
+    da = [(arten[n], x | {"id": n}) for n, x in sensoren.items()]
+    for x, _ in mehrfach(da):
+        x["name"] = alle[x["id"]]["name"]
+    vor = [(_GRUPPE.get(x["art"], x["art"]), x | {"name": vorschlag[x["id"]]["name"]}) for x in neue]
+    for liste, woher in ((da, alle), (vor, vorschlag)):
+        for x, _ in mehrfach(liste):
+            if hersteller := woher[x["id"]].get("hersteller"):
+                x["name"] += f" ({hersteller})"
+    for _, x in da:
+        sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
+    d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: x["name"].lower())
+    return alle
+
+
 async def async_daten(a: Anlage) -> dict[str, Any]:
     """Alles für die Seiten. Prüfsummen der Codes bleiben hier."""
     e = a.einstellungen
     batterien = {n: a.waechter.batterie(n) for n in e["sensoren"]}
-    return {
+    d = {
         "einstellungen": e,
         "zustand": zustand(a),
         "personen": [{k: p.get(k) for k in ("id", "name", "an", "bis")} for p in a.buch["personen"]],
@@ -179,6 +204,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
     }
+    return {**d, "herkunft": _benenne(a, d)}
 
 
 def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
@@ -241,36 +267,10 @@ def _darf(hass: HomeAssistant, verbindung: Any, was: str) -> None:
         raise Unauthorized
 
 
-def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
-    """Im Panel ist Platz: Gleiche Namen werden ausgeschrieben, am runden Display bleibt der Raum."""
-    sensoren, neue = d["sensoren"], d["auswahl"]["sensoren"]
-    alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *a.einstellungen["alarm"]["kameras"])}
-    vorschlag = {x["id"]: names.herkunft(a.hass, x["id"]) for x in neue}
-    arten = {n: _GRUPPE.get(s["art"], s["art"]) for n, s in a.einstellungen["sensoren"].items()}
-
-    def mehrfach(eintraege: list[tuple[str, dict[str, Any]]]) -> list[tuple[dict[str, Any], str]]:
-        zahl = Counter((g, x["name"]) for g, x in eintraege)
-        return [(x, g) for g, x in eintraege if zahl[g, x["name"]] > 1]
-
-    da = [(arten[n], x | {"id": n}) for n, x in sensoren.items()]
-    for x, _ in mehrfach(da):
-        x["name"] = alle[x["id"]]["name"]
-    vor = [(_GRUPPE.get(x["art"], x["art"]), x | {"name": vorschlag[x["id"]]["name"]}) for x in neue]
-    for liste, woher in ((da, alle), (vor, vorschlag)):
-        for x, _ in mehrfach(liste):
-            if hersteller := woher[x["id"]].get("hersteller"):
-                x["name"] += f" ({hersteller})"
-    for _, x in da:
-        sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
-    d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: x["name"].lower())
-    return alle
-
-
 async def _daten_geschuetzt(a: Anlage, anmeldung: str | None) -> dict[str, Any]:
     """Wer keinen Code eingegeben hat, sieht auch nicht, wer einen hat."""
     offen = a.offen(anmeldung)
     d = await async_daten(a)
-    d["herkunft"] = _benenne(a, d)
     return {**d, "personen": d["personen"] if offen else [], "schutz": {"noetig": a.geschuetzt, "offen": offen}}
 
 

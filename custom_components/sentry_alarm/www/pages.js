@@ -6,9 +6,12 @@ const PFEIL = '<svg class="pf" viewBox="0 0 24 24" aria-hidden="true"><path d="M
 const MODI = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'};
 const ARTEN = {fenster: 'Fenster', tuer: 'Tür', bewegung: 'Bewegung', rauch: 'Rauch', wasser: 'Wasser', gas: 'Gas', manipulation: 'Manipulation', sonstige: 'Sonstige'};
 const GRUPPEN = [['Türen', ['tuer']], ['Fenster', ['fenster', 'sonstige']], ['Bewegung', ['bewegung']], ['Rauch, Wasser, Gas', ['rauch', 'wasser', 'gas']], ['Manipulation', ['manipulation']]];
+// Was je Modus wählbar ist. Der Rest wird immer überwacht
+const JE_MODUS = GRUPPEN.slice(0, 3), IMMER = ['rauch', 'wasser', 'gas', 'manipulation'];
+const ADRESSE = {zigbee: 'Zigbee-Adresse', mac: 'MAC-Adresse', bluetooth: 'Bluetooth-Adresse', upnp: 'UPnP-Adresse'};
 const EREIGNISSE = {eingeschaltet: 'Eingeschaltet', ausgeschaltet: 'Ausgeschaltet', offen: 'Offen beim Einschalten', fehlgeschlagen: 'Einschalten fehlgeschlagen', kommt: 'Countdown zum Ausschalten', hinweis: 'Bewegung in einem Raum', manipulation: 'Manipulation', stoerung: 'Batterie leer oder Sensor stumm', falscher_code: 'Falscher Code'};
 const ZEICHEN = {
-  sensoren: '<rect x="4.5" y="4" width="15" height="16" rx="1.5"/><path d="M12 4v16M4.5 12h15"/>',
+  sensoren: '<rect x="4" y="3.5" width="6" height="17" rx="1.8"/><path d="M7 7.5v.01M13.5 9.2a4.5 4.5 0 0 1 0 5.6M16.7 6.5a8.7 8.7 0 0 1 0 11"/>',
   bewegung: '<circle cx="13" cy="4.5" r="1.8"/><path d="M8 11l3-3 3 1 2 3 3 1M11 8l-1 6 3 2.5V21M10 14l-2 7"/>',
   alarm: '<path d="M7 17v-5a5 5 0 0 1 10 0v5zM5 20h14M12 2.5v1.8M4.5 5.5l1.3 1.3M19.5 5.5l-1.3 1.3"/>',
   mitteilungen: '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10zM10 20a2.3 2.3 0 0 0 4 0"/>',
@@ -34,6 +37,7 @@ const text = (name, wert) => `<div class="zeile"><div>${E(name)}</div><output>${
 const schalter = (name, an, daten) => `<div class="zeile"><div>${E(name)}</div><button type="button" class="schalter" role="switch" aria-label="${E(name)}" aria-checked="${!!an}" ${daten}></button></div>`;
 const wahl = (name, wert, moeglich, daten) => `<div class="zeile"><div>${E(name)}</div><select aria-label="${E(name)}" ${daten}>${moeglich.map(([w, t]) => `<option value="${E(w)}"${String(w) === String(wert ?? '') ? ' selected' : ''}>${E(t)}</option>`).join('')}</select></div>`;
 const feld = (name, wert, platz, daten, art = 'text') => `<label class="zeile"><span>${E(name)}</span><input class="${art === 'date' || art === 'time' ? 'tag' : 'wert'}" type="${art}" value="${E(wert)}" placeholder="${E(platz)}" autocomplete="off" maxlength="60" ${daten}></label>`;
+const kreis = dazu => `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="${dazu ? '#2fb950' : 'var(--rot)'}"/><path d="M7 12h10${dazu ? 'M12 7v10' : ''}"/></svg>`;
 const aktion = (name, daten, rot) => `<button type="button" class="zeile aktion${rot ? ' rot' : ''}" ${daten}>${E(name)}</button>`;
 
 export class Seiten {
@@ -202,7 +206,7 @@ export class Seiten {
       gruppe('', [
         weiter('sensoren', 'Sensoren', da || 'Keine', 'sensoren'),
         weiter('bewegung', 'Bewegung', e.bewegung.regel === 'eins' ? 'Ab einem Raum' : 'Ab zwei Räumen', 'bewegung'),
-        weiter('beialarm', 'Bei Alarm', [e.alarm.sirenen.length && 'Sirene', e.alarm.lichter.length && 'Licht', e.alarm.kameras.length && 'Bild'].filter(Boolean).join(', ') || 'Aus', 'alarm'),
+        weiter('beialarm', 'Bei Alarm', [e.alarm.sirenen.length && 'Sirene', e.alarm.lichter.length && 'Licht'].filter(Boolean).join(', ') || 'Aus', 'alarm'),
         weiter('mitteilungen', 'Mitteilungen', anzahl(e.mitteilungen.dienste), 'mitteilungen'),
         weiter('schloss', 'Schloss', e.schloss.entitaet ? 'An' : 'Aus', 'schloss'),
         weiter('codes', 'Personen und Codes', personen.length || 'Keine', 'codes'),
@@ -212,22 +216,60 @@ export class Seiten {
   s_modus(m) {
     const {einstellungen: e, sensoren} = this.d, k = e.modi[m];
     const zeiten = w => [...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, w])].sort((a, b) => a - b).map(s => [s, dauer(s)]);
-    const liste = Object.entries(e.sensoren).filter(([, s]) => s.an && !['rauch', 'wasser', 'gas', 'manipulation'].includes(s.art));
+    const alle = Object.entries(e.sensoren).filter(([, s]) => s.an), da = JE_MODUS.flatMap(([, arten]) => alle.filter(([, s]) => arten.includes(s.art) && s.modi.includes(m)));
+    const zeile = ([n, s]) => {
+      const x = sensoren[n], name = x.name + (s.art === 'bewegung' ? ' (Bewegung)' : ''), offen = x.lage === 'offen';
+      return `<div class="zeile mit"><button type="button" class="rund" aria-label="${E(name)} entfernen" data-pfad="sensoren|${E(n)}|modi" data-wert="${m}">${kreis()}</button>` +
+        `<button type="button" class="auf" data-seite="sensor/${E(n)}"><span>${E(name)}</span><output>${x.lage === 'unklar' ? 'Nicht erreichbar' : s.art === 'bewegung' ? (offen ? 'Erkannt' : '') : offen ? 'Offen' : 'Zu'}</output>${PFEIL}</button></div>`;
+    };
     return [MODI[m],
       gruppe('', [
         schalter('Verfügbar', k.an, `data-pfad="modi|${m}|an"`),
         k.an && wahl('Zeit zum Rausgehen', k.gehen, zeiten(k.gehen), `data-zahl data-pfad="modi|${m}|gehen"`),
         k.an && wahl('Zeit zum Ausschalten', k.kommen, zeiten(k.kommen), `data-zahl data-pfad="modi|${m}|kommen"`),
       ]) +
-      (k.an ? gruppe('Überwacht', liste.map(([n, s]) => schalter(sensoren[n].name + (s.art === 'bewegung' ? ' (Bewegung)' : ''), s.modi.includes(m), `data-pfad="sensoren|${E(n)}|modi" data-wert="${m}"`))) : '')];
+      (k.an ? gruppe('Überwacht', [...da.map(zeile), weiter('dazu/' + m, 'Geräte hinzufügen', '').replace('weiter', 'weiter blau')], alle.some(([, s]) => IMMER.includes(s.art)) ? 'Rauch, Wasser, Gas und Manipulation werden immer überwacht.' : '') : '')];
+  }
+
+  s_dazu(m) {
+    const {einstellungen: e, sensoren, auswahl} = this.d;
+    const dazu = (name, daten) => `<button type="button" class="zeile mit" ${daten}><span class="rund">${kreis(1)}</span><span>${E(name)}</span></button>`;
+    const fehlt = arten => Object.entries(e.sensoren).filter(([, s]) => s.an && arten.includes(s.art) && !s.modi.includes(m));
+    return ['Geräte hinzufügen', (JE_MODUS.map(([t, arten]) => gruppe(t, fehlt(arten).map(([n]) => dazu(sensoren[n].name, `data-pfad="sensoren|${E(n)}|modi" data-wert="${m}"`)))).join('') +
+      gruppe('Noch nicht in Sentry', auswahl.sensoren.filter(s => !IMMER.includes(s.art)).map(s => dazu(s.name, `data-tu="dazu" data-wert="${E(s.id)}"`)), `Kommen auch unter „Sensoren“ dazu und werden zuerst nur bei „${MODI[m]}“ überwacht.`)) || '<p class="fuss">Keine weiteren Geräte gefunden.</p>'];
   }
 
   s_sensoren() {
-    const {einstellungen: e, sensoren, auswahl} = this.d;
+    const {einstellungen: e, sensoren, auswahl} = this.d, frei = this.freieKameras().length;
     const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
     return ['Sensoren',
       GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', akku(sensoren[n].batterie))))).join('') +
+      gruppe('Kameras', [...e.alarm.kameras.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm')), frei && weiter('kameraneu', 'Kamera hinzufügen', frei)]) +
       gruppe('', [weiter('neu', 'Sensor hinzufügen', auswahl.sensoren.length)])];
+  }
+
+  // ---- Kameras und das Gerät hinter einer Entität
+
+  kameraName(n) { return this.d.auswahl.kameras.find(k => k.id === n)?.name || n; }
+  freieKameras() { return this.d.auswahl.kameras.filter(k => !this.d.einstellungen.alarm.kameras.includes(k.id)); }
+  // Bilder und Wege in Home Assistant gibt es nur dort
+  kameraBilder() { return ''; }
+  oeffnen() { return ''; }
+
+  s_kamera(n) {
+    if (!this.d.einstellungen.alarm.kameras.includes(n)) return null;
+    return [this.kameraName(n), '<p class="fuss gruppe">Schickt bei Alarm ein Bild aufs Handy.</p>' + this.kameraBilder(n) + this.geraet(n) +
+      gruppe('', [aktion('Kamera entfernen', `data-pfad="alarm|kameras" data-wert="${E(n)}"`, 1)])];
+  }
+  s_kameraneu() {
+    return ['Kamera hinzufügen', gruppe('', this.freieKameras().map(k => aktion(k.name, `data-pfad="alarm|kameras" data-wert="${E(k.id)}"`))) || '<p class="fuss">Keine weiteren Kameras gefunden.</p>'];
+  }
+
+  geraet(n) {
+    const g = this.d.herkunft?.[n];
+    if (!g) return '';
+    return gruppe('Gerät', [...[['Name', g.name], ['Bereich', g.bereich], ['Hersteller', g.hersteller], ['Modell', g.modell], ['Version', g.version], ['Hardware', g.hardware], ['Seriennummer', g.seriennummer],
+      ...(g.adressen || []).map(([art, w]) => [ADRESSE[art] || 'Adresse', w]), ['Verbunden über', g.ueber], ['Entität', n]].map(([k, w]) => w && text(k, w).replace('<output>', '<output class="kopierbar">')), this.oeffnen(g)]);
   }
 
   s_neu() {
@@ -250,6 +292,7 @@ export class Seiten {
         (kontakt ? gruppe('', [wahl('Alarm', s.sofort ? 1 : '', [[1, 'Sofort'], ['', 'Nach Countdown']], `data-ja="${p}|sofort"`)], '„Nach Countdown“ lässt Zeit zum Ausschalten, zum Beispiel an der Wohnungstür.') +
           gruppe('', [wahl('Offen beim Einschalten', s.umgehen ? 1 : '', [[1, 'Übergehen'], ['', 'Nicht einschalten']], `data-ja="${p}|umgehen"`)], 'Übergangene Sensoren werden wieder überwacht, sobald sie geschlossen wurden.')
           : gruppe('', [feld('Raum', s.raum, x.name, `data-pfad="${p}|raum"`)], 'Melder mit demselben Raum zählen als einer.'))) +
+      this.geraet(n) +
       gruppe('', [aktion('Sensor entfernen', `data-tu="weg" data-wert="${E(n)}"`, 1)])];
   }
 
@@ -272,8 +315,7 @@ export class Seiten {
       gruppe('', [wahl('Dauer', k.dauer, [...new Set([60, 120, 180, 300, 600, k.dauer])].filter(Boolean).sort((x, y) => x - y).map(s => [s, s % 60 ? s + ' s' : s / 60 + ' min']).concat([[0, 'Bis zum Ausschalten']]), 'data-zahl data-pfad="alarm|dauer"')], 'Danach bleibt die Anlage eingeschaltet.') +
       liste('Sirene', 'sirenen', [...a.sirenen, ...schalterliste, ...fremd]) +
       gruppe('', [weiter('schalter', 'Schaltsteckdose als Sirene', schalterliste.length || ''), k.sirenen.length && schalter('Auch bei Rauch und Wasser', k.sirene_bei_gefahr, 'data-pfad="alarm|sirene_bei_gefahr"')]) +
-      liste('Licht einschalten', 'lichter', a.lichter) +
-      liste('Bild aufs Handy', 'kameras', a.kameras)];
+      liste('Licht einschalten', 'lichter', a.lichter)];
   }
 
   s_schalter() {
@@ -339,6 +381,7 @@ export class Seiten {
   // ---- Knöpfe
 
   async t_neu(id) { await this.tu('sensor_neu', {id}); }
+  async t_dazu(id) { await this.tu('sensor_neu', {id, modus: this.pfad.at(-1).split('/')[1]}); }
   async t_weg(id) { await this.tu('aendere', {teil: {sensoren: {[id]: null}}}); }
   async t_test() { await this.tu('test', {}); }
   static bis(tag) { return tag ? new Date(tag + 'T23:59:59').getTime() / 1000 + 1 : null; }

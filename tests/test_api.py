@@ -10,7 +10,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
 from test_hub import FLUR, KUECHE, h  # noqa: F401
 
-from custom_components.sentry_alarm import api
+from custom_components.sentry_alarm import api, names
 
 
 async def test_uebersicht_ohne_geheimnisse(h):
@@ -322,7 +322,7 @@ async def test_gleiche_namen_werden_unterscheidbar(h, ws):
     d = (await ws("daten"))["sensoren"]
     assert [d[n]["name"] for n in (links, rechts, allein)] == ["Bad Fenster Links", "Bad Fenster Rechts", "Büro"]
     # Am runden Display bleibt der Raum
-    assert (await api.async_daten(h.a))["sensoren"][links]["name"] == "Bad"
+    assert names.name(h.hass, links) == "Bad"
 
 
 async def test_gleiche_geraetenamen_mit_hersteller(h, ws):
@@ -345,3 +345,13 @@ async def test_neuer_sensor_nur_fuer_einen_modus(h):
     assert h.a.einstellungen["sensoren"]["binary_sensor.neu"]["modi"] == ["nacht"]
     with pytest.raises(ServiceValidationError):
         await api.async_befehl(h.a, "sensor_neu", {"id": "binary_sensor.neu", "modus": "falsch"})
+
+
+async def test_das_geraet_bekommt_dieselben_angaben(h, ws):
+    links, _ = _sensor(h, "1", "Bad Fenster Links", raum="Bad", manufacturer="Firma")
+    rechts, _ = _sensor(h, "2", "Bad Fenster Rechts", raum="Bad")
+    for n in (links, rechts):
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    geraet, panel = await api.async_daten(h.a), await ws("daten")
+    assert geraet["herkunft"][links]["hersteller"] == "Firma"
+    assert {k: geraet[k] for k in ("herkunft", "sensoren", "auswahl")} == {k: panel[k] for k in ("herkunft", "sensoren", "auswahl")}
