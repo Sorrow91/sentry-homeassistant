@@ -1,0 +1,368 @@
+"""Verbindet die Alarmlogik mit Home Assistant."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import timedelta
+import logging
+import time
+from typing import Any
+import uuid
+
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from . import codes, names
+from .const import DOMAIN, EREIGNIS, MODUS_NAME
+from .core import AUS, Ergebnis, Zentrale
+from .door import Tuerschloss
+from .messages import Mitteilungen
+from .outputs import Ausgaben
+from .settings import SCHEMA, aendere
+from .watch import Waechter
+
+_LOGGER = logging.getLogger(__name__)
+
+_OFFEN = {"on", "open", "opening", "unlocked"}
+_ZU = {"off", "closed", "locked"}
+_SAUGT = {"cleaning", "returning", "on"}
+_NACHSEHEN = timedelta(minutes=10)
+
+
+def lage(zustand: str | None) -> str:
+    """Zustand einer Entität als offen, zu oder unklar."""
+    return "offen" if zustand in _OFFEN else "zu" if zustand in _ZU else "unklar"
+
+
+class Anlage:
+    """Die Alarmanlage in Home Assistant."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+        self._speicher: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.einstellungen", private=True, atomic_writes=True
+        )
+        self._stand: Store[dict[str, Any]] = Store(
+            hass, 1, f"{DOMAIN}.stand", private=True, atomic_writes=True
+        )
+        self.einstellungen: dict[str, Any] = SCHEMA({})
+        self.buch: dict[str, Any] = {"salz": codes.neues_salz(), "personen": []}
+        self._konfig: dict[str, Any] = {}
+        self.zentrale = Zentrale(self._konfig, time.time, self._gemeldet)
+        self.pruefer = codes.Pruefer(self.buch, time.time)
+        self.mitteilungen = Mitteilungen(self)
+        self.ausgaben = Ausgaben(self)
+        self.waechter = Waechter(self)
+        self.schloss = Tuerschloss(self)
+        self._zuhoerer: list[Callable[[], None]] = []
+        self._ereignis_zuhoerer: list[Callable[[str, dict[str, Any]], None]] = []
+        self._beenden: list[CALLBACK_TYPE] = []
+        self._sensoren_ab: CALLBACK_TYPE | None = None
+        self._wecker: CALLBACK_TYPE | None = None
+        self.gestartet = False
+
+    # ---- Start und Ende
+
+    async def async_start(self) -> None:
+        if gespeichert := await self._speicher.async_load():
+            self.einstellungen = SCHEMA(gespeichert["einstellungen"])
+            self.buch = gespeichert["buch"]
+        self.pruefer = codes.Pruefer(self.buch, time.time)
+        self._baue_konfig()
+        if stand := await self._stand.async_load():
+            self.zentrale.laden(stand.get("zentrale", {}))
+            self.pruefer.laden(stand.get("codes", {}))
+            self.ausgaben.laden(stand.get("ausgaben", {}))
+            self.waechter.laden(stand.get("waechter", {}))
+        self._beobachte()
+        self._beenden.append(async_at_started(self.hass, self._bereit))
+        self._beenden.append(
+            async_track_time_interval(self.hass, self._sieh_nach, _NACHSEHEN)
+        )
+
+    async def async_stop(self) -> None:
+        for ab in self._beenden:
+            ab()
+        self._beenden.clear()
+        if self._sensoren_ab:
+            self._sensoren_ab()
+        if self._wecker:
+            self._wecker()
+        self._sensoren_ab = self._wecker = None
+        self.schloss.stop()
+        self.ausgaben.stop()
+        await self._stand.async_save(self._stand_daten())
+
+    async def _bereit(self, _hass: HomeAssistant) -> None:
+        self._lies_sensoren()
+        self.zentrale.bereit()
+        self.gestartet = True
+        await self.schloss.async_start()
+        self.waechter.sieh_nach()
+        self._geaendert()
+
+    @callback
+    def _sieh_nach(self, _jetzt: Any) -> None:
+        self.waechter.sieh_nach()
+        self._sage_bescheid()
+
+    # ---- Einstellungen
+
+    async def async_aendere(self, teil: dict[str, Any]) -> None:
+        """Einstellungen ändern, nur bei ausgeschaltetem Alarm."""
+        self.nur_ausgeschaltet()
+        neu = aendere(self.einstellungen, teil)
+        schloss_neu = neu["schloss"] != self.einstellungen["schloss"]
+        self.einstellungen = neu
+        self._baue_konfig()
+        self._beobachte()
+        self._lies_sensoren()
+        self.waechter.sieh_nach()
+        if schloss_neu and self.gestartet:
+            await self.schloss.async_start()
+        await self._async_sichere()
+        self._geaendert()
+
+    def nur_ausgeschaltet(self) -> None:
+        """Bei eingeschaltetem Alarm soll niemand Sensoren abwählen können."""
+        if self.zentrale.zustand != AUS:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="erst_ausschalten"
+            )
+
+    async def _async_sichere(self) -> None:
+        await self._speicher.async_save({"einstellungen": self.einstellungen, "buch": self.buch})
+
+    def _baue_konfig(self) -> None:
+        e = self.einstellungen
+        self._konfig.clear()
+        self._konfig.update({k: e[k] for k in ("modi", "bewegung", "alarm")})
+        self._konfig["sensoren"] = {
+            n: {**s, "raum": s["raum"] or names.raum(self.hass, n)}
+            for n, s in e["sensoren"].items()
+        }
+
+    # ---- Personen und Codes
+
+    async def async_person(self, daten: dict[str, Any]) -> dict[str, Any]:
+        """Person anlegen oder ändern."""
+        self.nur_ausgeschaltet()
+        code = daten.pop("code", None)
+        alt = next((p for p in self.buch["personen"] if p["id"] == daten.get("id")), None)
+        if alt is None and not code:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="code_fehlt")
+        neu = {"id": uuid.uuid4().hex[:8], "an": True, "bis": None, **(alt or {}), **daten}
+        if alt is None:
+            neu["id"] = uuid.uuid4().hex[:8]
+        if code:
+            if not codes.gueltig(code):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="code_ungueltig"
+                )
+            if await self.hass.async_add_executor_job(codes.vergeben, self.buch, code, neu["id"]):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="code_vergeben"
+                )
+            neu["hash"] = await self.hass.async_add_executor_job(
+                codes.pruefsumme, code, self.buch["salz"]
+            )
+        personen = self.buch["personen"]
+        if alt:
+            personen[personen.index(alt)] = neu
+        else:
+            personen.append(neu)
+        await self._async_sichere()
+        self._geaendert()
+        return neu
+
+    async def async_person_weg(self, kennung: str) -> None:
+        self.nur_ausgeschaltet()
+        self.buch["personen"][:] = [p for p in self.buch["personen"] if p["id"] != kennung]
+        await self._async_sichere()
+        self._geaendert()
+
+    def code_noetig(self, wofuer: str) -> bool:
+        """Ohne angelegte Person wird nie ein Code verlangt, sonst käme keiner mehr hinein."""
+        return self.einstellungen["code"][wofuer] and any(
+            p.get("an", True) and not p.get("bis") for p in self.buch["personen"]
+        )
+
+    async def _async_wer(self, code: str | None, wofuer: str) -> str | None:
+        if not code and not self.code_noetig(wofuer):
+            return None
+        antwort = await self.hass.async_add_executor_job(self.pruefer.pruefe, code)
+        self._sichere_stand()
+        if antwort.person:
+            return antwort.person["name"]
+        if not self.code_noetig(wofuer):
+            # Manche Karten schicken immer etwas mit
+            return None
+        if self.pruefer.fehler:
+            self._gemeldet("falscher_code", {"anzahl": self.pruefer.fehler})
+        if antwort.gesperrt:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="gesperrt",
+                translation_placeholders={"sekunden": str(antwort.gesperrt)},
+            )
+        raise ServiceValidationError(translation_domain=DOMAIN, translation_key="falscher_code")
+
+    # ---- Befehle
+
+    async def async_einschalten(
+        self,
+        modus: str,
+        *,
+        code: str | None = None,
+        geprueft: bool = False,
+        wer: str | None = None,
+        sofort: bool = False,
+        trotzdem: bool = False,
+    ) -> Ergebnis:
+        if not geprueft:
+            wer = await self._async_wer(code, "einschalten") or wer
+        self.waechter.sieh_nach()
+        e = self.zentrale.einschalten(modus, sofort=sofort, trotzdem=trotzdem, wer=wer)
+        self._geaendert()
+        return e
+
+    async def async_ausschalten(
+        self, *, code: str | None = None, geprueft: bool = False, wer: str | None = None
+    ) -> None:
+        if not geprueft:
+            wer = await self._async_wer(code, "ausschalten") or wer
+        self.ausgaben.gefahr_stumm()
+        self.zentrale.ausschalten(wer)
+        self._geaendert()
+
+    @callback
+    def ausloesen(self) -> None:
+        self.zentrale.ausloesen()
+        self._geaendert()
+
+    # ---- Zustände
+
+    def _beobachte(self) -> None:
+        if self._sensoren_ab:
+            self._sensoren_ab()
+        alle = [*self.einstellungen["sensoren"], *self.einstellungen["bewegung"]["saugroboter"]]
+        self._sensoren_ab = (
+            async_track_state_change_event(self.hass, alle, self._sensor_neu) if alle else None
+        )
+
+    def _lies_sensoren(self) -> None:
+        for n in self.einstellungen["sensoren"]:
+            z = self.hass.states.get(n)
+            self.zentrale.sensor(n, lage(z.state if z else None))
+        self._lies_saugroboter()
+
+    def _lies_saugroboter(self) -> None:
+        self.zentrale.saugt(
+            any(
+                (z := self.hass.states.get(n)) and z.state in _SAUGT
+                for n in self.einstellungen["bewegung"]["saugroboter"]
+            )
+        )
+
+    @callback
+    def _sensor_neu(self, event: Event[Any]) -> None:
+        n = event.data["entity_id"]
+        if n in self.einstellungen["bewegung"]["saugroboter"]:
+            self._lies_saugroboter()
+            return
+        neu, alt = event.data["new_state"], event.data["old_state"]
+        if neu and alt and neu.state == alt.state:
+            return
+        self.zentrale.sensor(n, lage(neu.state if neu else None))
+        self._geaendert()
+
+    def stumm(self, entitaet: str) -> bool:
+        z = self.hass.states.get(entitaet)
+        return z is None or z.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+    # ---- Nach jeder Änderung
+
+    @callback
+    def _gemeldet(self, art: str, daten: dict[str, Any]) -> None:
+        """Ereignis aus der Alarmlogik."""
+        _LOGGER.debug("%s: %s", art, daten)
+        self.hass.bus.async_fire(EREIGNIS, {"art": art, **daten})
+        self.mitteilungen.ereignis(art, daten)
+        for f in list(self._ereignis_zuhoerer):
+            f(art, daten)
+
+    def melde(self, art: str, **daten: Any) -> None:
+        """Ereignis von außerhalb der Alarmlogik, etwa vom Schloss."""
+        self._gemeldet(art, daten)
+
+    @callback
+    def _geaendert(self) -> None:
+        self._stelle_wecker()
+        self.ausgaben.angleichen()
+        self._sichere_stand()
+        self._sage_bescheid()
+
+    def _sage_bescheid(self) -> None:
+        for f in list(self._zuhoerer):
+            f()
+
+    def _stelle_wecker(self) -> None:
+        if self._wecker:
+            self._wecker()
+            self._wecker = None
+        if self.gestartet and (f := self.zentrale.faellig) is not None:
+            self._wecker = async_call_later(self.hass, max(0, f - time.time()), self._geweckt)
+
+    @callback
+    def _geweckt(self, _jetzt: Any) -> None:
+        self._wecker = None
+        self.zentrale.tick()
+        self._geaendert()
+
+    def _stand_daten(self) -> dict[str, Any]:
+        return {
+            "zentrale": self.zentrale.stand(),
+            "codes": self.pruefer.stand(),
+            "ausgaben": self.ausgaben.stand(),
+            "waechter": self.waechter.stand(),
+        }
+
+    def _sichere_stand(self) -> None:
+        # Vor dem Start stünde sonst ein halb gelesener Stand in der Datei
+        if self.gestartet:
+            self._stand.async_delay_save(self._stand_daten, 0.5)
+
+    @callback
+    def lausche(self, f: Callable[[], None]) -> CALLBACK_TYPE:
+        """Bei jeder Änderung Bescheid bekommen."""
+        self._zuhoerer.append(f)
+        return lambda: self._zuhoerer.remove(f)
+
+    @callback
+    def lausche_ereignisse(self, f: Callable[[str, dict[str, Any]], None]) -> CALLBACK_TYPE:
+        self._ereignis_zuhoerer.append(f)
+        return lambda: self._ereignis_zuhoerer.remove(f)
+
+    async def ruf(self, bereich: str, dienst: str, daten: dict[str, Any]) -> None:
+        """Eine Aktion aufrufen. Was dabei schiefgeht, darf den Alarm nicht aufhalten."""
+        try:
+            await self.hass.services.async_call(bereich, dienst, daten, blocking=True)
+        except Exception:  # noqa: BLE001
+            _LOGGER.exception("%s.%s ist fehlgeschlagen", bereich, dienst)
+
+    def modus_name(self, modus: str | None) -> str:
+        return MODUS_NAME.get(modus or "", "Alarm")
+
+    def minuten(self) -> int:
+        """Ortszeit in Minuten seit Mitternacht."""
+        j = dt_util.now()
+        return j.hour * 60 + j.minute

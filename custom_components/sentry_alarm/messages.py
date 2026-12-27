@@ -1,0 +1,174 @@
+"""Mitteilungen aufs Handy."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+from pathlib import Path
+import time
+from typing import TYPE_CHECKING, Any
+
+from homeassistant.exceptions import HomeAssistantError
+
+from . import names
+from .core import AUS
+from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from .hub import Anlage
+
+_LOGGER = logging.getLogger(__name__)
+
+GEFAHR = {
+    "rauch": ("Rauch erkannt", "Kein Rauch mehr"),
+    "wasser": ("Wasser erkannt", "Kein Wasser mehr"),
+    "gas": ("Gas erkannt", "Kein Gas mehr"),
+}
+STOERUNG = {"batterie": "Batterie fast leer", "stumm": "Meldet sich nicht"}
+
+BILD_ALLE = 6
+BILD_BIS = 100
+BILDER_BEHALTEN = 30
+
+
+class Mitteilungen:
+    """Macht aus Ereignissen Texte und verschickt sie."""
+
+    def __init__(self, anlage: Anlage) -> None:
+        self._a = anlage
+
+    def ereignis(self, art: str, daten: dict[str, Any]) -> None:
+        for titel, text, kennung, dringend in self._texte(art, daten):
+            self._a.hass.async_create_task(self._sende(titel, text, kennung, dringend))
+        if art == "alarm":
+            for k in self._a.einstellungen["alarm"]["kameras"]:
+                self._a.hass.async_create_background_task(
+                    self._bild(k, self._grund(daten["ausloeser"])), f"{DOMAIN} Bild {k}"
+                )
+
+    def _grund(self, ausloeser: list[str]) -> str:
+        return ", ".join(dict.fromkeys(self._name(n) for n in ausloeser)) or "Von Hand ausgelöst"
+
+    def _name(self, entitaet: str) -> str:
+        s = self._a.einstellungen["sensoren"].get(entitaet, {})
+        if s.get("art") == "bewegung":
+            return f"Bewegung {s.get('raum') or names.name(self._a.hass, entitaet)}"
+        return names.name(self._a.hass, entitaet)
+
+    def _texte(self, art: str, d: dict[str, Any]) -> list[tuple[str, str, str, bool]]:
+        """Titel, Text, Kennung (ersetzt die vorige gleicher Kennung) und Dringlichkeit."""
+        will = self._a.einstellungen["mitteilungen"]["ereignisse"]
+        modus = self._a.modus_name(d.get("modus"))
+        wer = f"Von {d['wer']}" if d.get("wer") else ""
+        if art == "alarm" or art == "weiterer_ausloeser":
+            return [("Alarm", self._grund(d["ausloeser"]), "alarm", True)]
+        if art == "gefahr":
+            return [(GEFAHR[d["art"]][0], self._name(d["sensor"]), d["sensor"], True)]
+        if art == "entwarnung":
+            text = GEFAHR.get(d["art"] or "", ("", "Entwarnung"))[1]
+            return [(text, self._name(d["sensor"]), d["sensor"], False)]
+        if art == "eingeschaltet":
+            aus = []
+            if will["eingeschaltet"]:
+                aus.append((f"{modus} ist an", wer, "zustand", False))
+            if will["offen"] and d["umgangen"]:
+                offen = ", ".join(dict.fromkeys(self._name(n) for n in d["umgangen"]))
+                aus.append((f"{modus} ist an", f"Noch offen: {offen}", "zustand", False))
+            return aus[-1:]
+        if art == "ausgeschaltet":
+            if d["vorher"] == "alarm":
+                return [("Alarm beendet", wer, "alarm", False)]
+            if will["ausgeschaltet"] and d["vorher"] != "geht":
+                return [("Alarm ist aus", wer, "zustand", False)]
+        if art == "fehlgeschlagen" and will[art]:
+            offen = ", ".join(dict.fromkeys(self._name(n) for n in d["offen"]))
+            jetzt = f"{self._a.modus_name(d['jetzt'])} bleibt an. " if d["jetzt"] else ""
+            return [(f"{modus} nicht eingeschaltet", f"{jetzt}Noch offen: {offen}", "zustand", False)]
+        if art == "kommt" and will[art]:
+            return [("Alarm ausschalten", f"{self._name(d['sensor'])}, noch {d['dauer']} s", "alarm", False)]
+        if art == "hinweis" and will[art]:
+            schloss = d["sensor"] == self._a.einstellungen["schloss"]["entitaet"]
+            titel = "Von innen aufgeschlossen" if schloss else "Bewegung erkannt"
+            return [(titel, d.get("raum") or names.name(self._a.hass, d["sensor"]), d["sensor"], False)]
+        if art == "manipulation" and will[art]:
+            return [("Sensor geöffnet oder entfernt", self._name(d["sensor"]), d["sensor"], True)]
+        if art == "stoerung" and will[art]:
+            return [(STOERUNG[d["grund"]], self._name(d["sensor"]), d["sensor"], False)]
+        if art == "falscher_code" and will[art] and d["anzahl"] % 5 == 3:
+            return [("Falscher Code", f"{d['anzahl']} Versuche", "code", False)]
+        return []
+
+    async def _sende(
+        self, titel: str, text: str, kennung: str, dringend: bool, bild: str | None = None, leise: bool = False
+    ) -> None:
+        daten: dict[str, Any] = {"tag": f"{DOMAIN}_{kennung}", "group": DOMAIN}
+        if dringend:
+            # Android und iPhone lesen jeweils nur ihren Teil
+            daten |= {"ttl": 0, "priority": "high"}
+            if leise:
+                daten["alert_once"] = True
+                daten["push"] = {"interruption-level": "active", "sound": "none"}
+            else:
+                daten["channel"] = "alarm_stream"
+                daten["push"] = {
+                    "interruption-level": "critical",
+                    "sound": {"name": "default", "critical": 1, "volume": 1.0},
+                }
+        if bild:
+            daten["image"] = bild
+        await asyncio.gather(
+            *(
+                self._a.ruf(*d.split(".", 1), self._inhalt(d, titel, text or titel, daten))
+                for d in self._a.einstellungen["mitteilungen"]["dienste"]
+            )
+        )
+
+    @staticmethod
+    def _inhalt(dienst: str, titel: str, text: str, daten: dict[str, Any]) -> dict[str, Any]:
+        inhalt: dict[str, Any] = {"title": titel, "message": text}
+        if dienst.startswith("notify.mobile_app_"):
+            inhalt["data"] = daten
+        return inhalt
+
+    async def _bild(self, kamera: str, text: str) -> None:
+        """Bild nachreichen, und noch eins, sobald die Kamera ein neueres hat.
+
+        Türspione liefern oft erst das alte Bild und Sekunden später das neue.
+        """
+        # Erst hier laden: Ohne Kameras fehlt in Home Assistant die Bildbibliothek
+        from homeassistant.components import camera  # noqa: PLC0415
+
+        erstes: str | None = None
+        ende = time.monotonic() + BILD_BIS
+        while time.monotonic() < ende:
+            try:
+                b = await camera.async_get_image(self._a.hass, kamera)
+            except HomeAssistantError as err:
+                _LOGGER.debug("Kein Bild von %s: %s", kamera, err)
+            else:
+                summe = hashlib.sha256(b.content).hexdigest()
+                if summe != erstes:
+                    adresse = await self._a.hass.async_add_executor_job(self._lege_ab, kamera, b.content)
+                    if adresse:
+                        await self._sende("Alarm", text, f"bild_{kamera}", True, adresse, leise=True)
+                    if erstes:
+                        return
+                    erstes = summe
+            if self._a.zentrale.zustand == AUS and erstes:
+                return
+            await asyncio.sleep(BILD_ALLE)
+
+    def _lege_ab(self, kamera: str, inhalt: bytes) -> str | None:
+        """In den Medien, dort sind die Bilder nur angemeldet zu sehen."""
+        medien = self._a.hass.config.media_dirs
+        if not medien:
+            return None
+        quelle = "local" if "local" in medien else next(iter(medien))
+        ordner = Path(medien[quelle]) / DOMAIN
+        ordner.mkdir(parents=True, exist_ok=True)
+        datei = ordner / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{kamera.split('.')[1]}.jpg"
+        datei.write_bytes(inhalt)
+        for alt in sorted(ordner.glob("*.jpg"))[:-BILDER_BEHALTEN]:
+            alt.unlink(missing_ok=True)
+        return f"/media/{quelle}/{DOMAIN}/{datei.name}"

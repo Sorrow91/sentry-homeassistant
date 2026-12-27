@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Sentry Alarm einrichten",
+        "description": "Sensoren, Modi und Codes stehen danach in der Seitenleiste unter „Sentry“."
+      }
+    },
+    "abort": {
+      "already_configured": "Sentry Alarm ist schon eingerichtet."
+    }
+  },
+  "entity": {
+    "alarm_control_panel": { "alarm": { "name": "Alarm" } },
+    "binary_sensor": {
+      "gefahr": { "name": "Gefahr" },
+      "stoerung": { "name": "Störung" }
+    }
+  },
+  "exceptions": {
+    "erst_ausschalten": { "message": "Zum Ändern zuerst den Alarm ausschalten." },
+    "code_fehlt": { "message": "Es fehlt ein Code." },
+    "code_ungueltig": { "message": "Der Code braucht 4 bis 6 Ziffern." },
+    "code_vergeben": { "message": "Dieser Code ist schon vergeben." },
+    "falscher_code": { "message": "Falscher Code." },
+    "gesperrt": { "message": "Zu viele falsche Codes. Noch {sekunden} Sekunden gesperrt." },
+    "abgelehnt_offen": { "message": "Noch offen: {offen}" },
+    "abgelehnt_modus": { "message": "Dieser Modus ist abgeschaltet." },
+    "abgelehnt_alarm": { "message": "Zuerst den Alarm ausschalten." }
+  }
+}

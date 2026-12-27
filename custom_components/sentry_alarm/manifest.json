@@ -1,0 +1,12 @@
+{
+  "domain": "sentry_alarm",
+  "name": "Sentry Alarm",
+  "codeowners": [],
+  "config_flow": true,
+  "after_dependencies": ["camera", "mqtt"],
+  "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],
+  "documentation": "https://github.com/Sorrow91/sentry-homeassistant",
+  "integration_type": "hub",
+  "iot_class": "local_push",
+  "version": "0.1.0"
+}

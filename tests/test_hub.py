@@ -1,0 +1,227 @@
+"""Die Anlage in einem echten Home Assistant."""
+
+import asyncio
+
+import pytest
+from conftest import starte
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ServiceValidationError
+
+P = "alarm_control_panel.sentry_alarm_alarm"
+KUECHE, TUER, RAUCH, FLUR = (f"binary_sensor.{n}" for n in ("kueche", "tuer", "rauch", "flur"))
+
+
+class Aufbau:
+    def __init__(self, hass):
+        self.hass, self.rufe = hass, []
+        for bereich, dienst in (("notify", "mobile_app_anna"), ("siren", "turn_on"), ("siren", "turn_off"),
+                                ("light", "turn_on"), ("light", "turn_off")):
+            hass.services.async_register(bereich, dienst, self._mit(bereich, dienst))
+
+    def _mit(self, b, d):
+        async def f(call):
+            self.rufe.append((b, d, dict(call.data)))
+            e = call.data.get("entity_id")
+            if e:
+                self.hass.states.async_set(e, "on" if d == "turn_on" else "off")
+        return f
+
+    async def los(self):
+        for n in (KUECHE, TUER, RAUCH, FLUR):
+            if not self.hass.states.get(n):
+                self.hass.states.async_set(n, "off")
+        for n in ("siren.s", "light.l"):
+            self.hass.states.async_set(n, "off")
+        eintraege = self.hass.config_entries.async_entries("sentry_alarm")
+        if not eintraege:
+            r = await self.hass.config_entries.flow.async_init("sentry_alarm", context={"source": "user"})
+            r = await self.hass.config_entries.flow.async_configure(r["flow_id"], {})
+            assert r["type"] == "create_entry", r
+        else:
+            await self.hass.config_entries.async_setup(eintraege[0].entry_id)
+        await self.fertig()
+        self.a = self.hass.config_entries.async_entries("sentry_alarm")[0].runtime_data
+        return self
+
+    async def fertig(self):
+        await self.hass.async_block_till_done()
+
+    async def standard(self):
+        await self.a.async_aendere({
+            "sensoren": {
+                KUECHE: {"art": "fenster", "modi": ["abwesend"]},
+                TUER: {"art": "tuer", "modi": ["abwesend", "nacht"], "sofort": False, "umgehen": False},
+                RAUCH: {"art": "rauch"},
+                FLUR: {"art": "bewegung", "modi": ["abwesend"], "raum": "Flur"},
+            },
+            "modi": {"abwesend": {"gehen": 0, "kommen": 1}},
+            "alarm": {"sirenen": ["siren.s"], "lichter": ["light.l"]},
+            "mitteilungen": {"dienste": ["notify.mobile_app_anna"]},
+        })
+        return self
+
+    def z(self):
+        return self.hass.states.get(P).state
+
+    async def setze(self, n, w):
+        self.hass.states.async_set(n, w)
+        await self.fertig()
+
+    async def tu(self, was, **d):
+        await self.hass.services.async_call("alarm_control_panel", was, {"entity_id": P, **d}, blocking=True)
+        await self.fertig()
+
+    def texte(self):
+        return [(d["title"], d["message"]) for b, _, d in self.rufe if b == "notify"]
+
+    def geschaltet(self):
+        return [(d, x["entity_id"]) for b, d, x in self.rufe if b != "notify"]
+
+
+@pytest.fixture
+async def h(hass):
+    return await (await Aufbau(hass).los()).standard()
+
+
+async def test_einbruch_mit_sirene_licht_und_mitteilung(h):
+    await h.tu("alarm_arm_away")
+    assert h.z() == "armed_away"
+    await h.setze(KUECHE, "on")
+    assert h.z() == "triggered"
+    assert h.geschaltet() == [("turn_on", "siren.s"), ("turn_on", "light.l")]
+    assert h.texte() == [("Alarm", "kueche")]
+    daten = [d for b, _, d in h.rufe if b == "notify"][0]["data"]
+    assert daten["push"]["interruption-level"] == "critical"
+    await h.tu("alarm_disarm")
+    assert h.z() == "disarmed"
+    assert h.geschaltet()[2:] == [("turn_off", "siren.s"), ("turn_off", "light.l")]
+
+
+async def test_licht_das_schon_an_war_bleibt_an(h):
+    await h.setze("light.l", "on")
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.tu("alarm_disarm")
+    assert h.geschaltet() == [("turn_on", "siren.s"), ("turn_off", "siren.s")]
+
+
+async def test_zeit_zum_ausschalten_laeuft_wirklich_ab(h):
+    await h.tu("alarm_arm_away")
+    await h.setze(TUER, "on")
+    assert h.z() == "pending"
+    await asyncio.sleep(1.2)
+    await h.fertig()
+    assert h.z() == "triggered"
+
+
+async def test_offene_tuer_nennt_den_grund(h):
+    await h.setze(TUER, "on")
+    with pytest.raises(ServiceValidationError) as e:
+        await h.tu("alarm_arm_night")
+    assert e.value.translation_key == "abgelehnt_offen"
+    assert e.value.translation_placeholders == {"offen": "tuer"}
+
+
+async def test_rauch_bei_ausgeschaltetem_alarm(h):
+    await h.setze(RAUCH, "on")
+    assert h.hass.states.get("binary_sensor.sentry_alarm_gefahr").state == "on"
+    await h.setze(RAUCH, "off")
+    assert h.texte() == [("Rauch erkannt", "rauch"), ("Kein Rauch mehr", "rauch")]
+    assert h.geschaltet() == []
+
+
+async def test_sirene_bei_rauch_auf_wunsch_und_ausschalten_macht_sie_still(h):
+    await h.a.async_aendere({"alarm": {"sirene_bei_gefahr": True}})
+    await h.setze(RAUCH, "on")
+    assert h.geschaltet() == [("turn_on", "siren.s")]
+    await h.tu("alarm_disarm")
+    assert h.geschaltet()[1:] == [("turn_off", "siren.s")]
+
+
+async def test_code_noetig_erst_mit_person(h):
+    await h.tu("alarm_arm_away")
+    await h.tu("alarm_disarm")
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.tu("alarm_arm_away")
+    assert h.hass.states.get(P).attributes["code_format"] == "number"
+    with pytest.raises(ServiceValidationError):
+        await h.tu("alarm_disarm")
+    with pytest.raises(ServiceValidationError):
+        await h.tu("alarm_disarm", code="9999")
+    assert h.z() == "armed_away"
+    await h.tu("alarm_disarm", code="1234")
+    assert h.z() == "disarmed"
+    assert h.hass.states.get(P).attributes["changed_by"] == "Anna"
+
+
+async def test_gleicher_code_nur_einmal(h):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    with pytest.raises(ServiceValidationError):
+        await h.a.async_person({"name": "Ben", "code": "1234"})
+
+
+async def test_einstellungen_nur_bei_ausgeschaltetem_alarm(h):
+    await h.tu("alarm_arm_away")
+    with pytest.raises(ServiceValidationError):
+        await h.a.async_aendere({"sensoren": {KUECHE: None}})
+
+
+async def test_neustart_mit_eingeschaltetem_alarm(h, pfad):
+    await h.tu("alarm_arm_away")
+    await h.hass.async_stop(force=True)
+    neu = await starte(pfad)
+    n = Aufbau(neu)
+    neu.states.async_set(KUECHE, "off")
+    await n.los()
+    assert n.z() == "armed_away"
+    await n.setze(KUECHE, "on")
+    assert n.z() == "triggered"
+    await neu.async_stop(force=True)
+
+
+async def test_andere_mitteilungsdienste_bekommen_keine_handydaten(h):
+    async def f(call):
+        h.rufe.append(("notify", "ntfy", dict(call.data)))
+    h.hass.services.async_register("notify", "ntfy", f, supports_response=SupportsResponse.NONE)
+    await h.a.async_aendere({"mitteilungen": {"dienste": ["notify.ntfy"]}})
+    await h.setze(RAUCH, "on")
+    assert "data" not in h.rufe[-1][2]
+
+
+async def test_stummer_sensor_wird_einmal_gemeldet(h, monkeypatch):
+    from custom_components.sentry_alarm import watch
+    monkeypatch.setattr(watch, "STUMM_NACH", 0)
+    await h.setze(KUECHE, "unavailable")
+    h.a.waechter.sieh_nach()
+    h.a.waechter.sieh_nach()
+    await h.fertig()
+    assert h.texte() == [("Meldet sich nicht", "kueche")]
+
+
+async def test_kamerabild_wird_nachgereicht(h, monkeypatch, pfad):
+    from custom_components.sentry_alarm import messages
+    from homeassistant.components import camera
+    bilder = iter([b"alt", b"alt", b"neu", b"neuer"])
+
+    async def hole(hass, kamera, **_):
+        return camera.Image("image/jpeg", next(bilder))
+    monkeypatch.setattr(camera, "async_get_image", hole)
+    monkeypatch.setattr(messages, "BILD_ALLE", 0.01)
+    h.hass.config.media_dirs = {"local": str(pfad / "media")}
+    await h.a.async_aendere({"alarm": {"kameras": ["camera.tuer"]}})
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await asyncio.sleep(0.3)
+    await h.fertig()
+    mit_bild = [d["data"]["image"] for b, _, d in h.rufe if b == "notify" and "image" in d["data"]]
+    assert len(mit_bild) == 2
+    assert all(m.startswith("/media/local/sentry_alarm/") for m in mit_bild)
+
+
+async def test_schloss_ohne_nuki_schaltet_aus(h):
+    await h.setze("lock.tuer", "locked")
+    await h.a.async_aendere({"schloss": {"entitaet": "lock.tuer", "tuer": TUER}})
+    await h.tu("alarm_arm_away")
+    await h.setze("lock.tuer", "unlocked")
+    assert h.z() == "disarmed"
+    assert h.hass.states.get(P).attributes["changed_by"] == "Schloss"
