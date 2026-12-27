@@ -206,6 +206,8 @@ async def test_vorlage_und_esphome_eintrag_werden_abgeloest(h, netz) -> None:
     from types import MappingProxyType
 
     from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
+    from homeassistant.helpers.json import json_bytes_sorted
+    from homeassistant.util.json import json_loads
 
     alt = ConfigEntry(
         version=1, minor_version=1, domain="esphome", title="Sentry", data={}, options={}, source="user",
@@ -238,3 +240,6 @@ async def test_vorlage_und_esphome_eintrag_werden_abgeloest(h, netz) -> None:
     assert load_yaml(pfad) == [eigene]
     o = geraete(h.hass)[0].options
     assert (o["alarm"], o["tueren"], o["modi"]) == ("alarm_control_panel.fremd", [KUECHE], ["nacht"])
+    # So speichert Home Assistant den Eintrag und so liest es ihn nach einem Neustart
+    gespeichert = json_loads(json_bytes_sorted(geraete(h.hass)[0].as_dict()))["options"]
+    assert gespeichert == dict(o)

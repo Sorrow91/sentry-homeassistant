@@ -2,7 +2,7 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.0.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.0.1, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 

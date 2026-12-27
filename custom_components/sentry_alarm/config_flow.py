@@ -210,7 +210,7 @@ class SentryAlarmFlow(ConfigFlow, domain=DOMAIN):
                 self._get_reauth_entry(), data_updates=daten, reason="neu_gekoppelt"
             )
         if alt := await async_abloesen(self.hass, self._mac):
-            self._optionen = OPTIONEN({k: alt[k] for k in OPTIONEN.schema if k in alt and alt[k] not in (None, "")})
+            self._optionen = OPTIONEN({k: w for k, w in alt.items() if k in OPTIONEN.schema and w not in (None, "")})
         if not self._anlage_da():
             await self.hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_IMPORT}, data={})
         a = self.hass.data.get(ANLAGE)
