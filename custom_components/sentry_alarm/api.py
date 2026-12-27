@@ -140,6 +140,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "offen_fuer": {m: namen(z.offen_fuer(m)) for m in MODI},
         "code_ein": a.code_noetig("einschalten"),
         "code_aus": a.code_noetig("ausschalten"),
+        "code_laenge": a.code_laenge(),
         "gesperrt": a.pruefer.gesperrt,
         "bild": a.mitteilungen.letztes_bild,
     }
@@ -271,7 +272,8 @@ async def _daten_geschuetzt(a: Anlage, anmeldung: str | None) -> dict[str, Any]:
     """Wer keinen Code eingegeben hat, sieht auch nicht, wer einen hat."""
     offen = a.offen(anmeldung)
     d = await async_daten(a)
-    return {**d, "personen": d["personen"] if offen else [], "schutz": {"noetig": a.geschuetzt, "offen": offen}}
+    schutz = {"noetig": a.geschuetzt, "offen": offen, "laenge": a.code_laenge(unbegrenzt=True)}
+    return {**d, "personen": d["personen"] if offen else [], "schutz": schutz}
 
 
 @websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/daten"})

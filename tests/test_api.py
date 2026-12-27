@@ -157,13 +157,13 @@ NEU = {"was": "person", "daten": {"name": "Fremd", "code": "9999"}}
 
 
 async def test_ohne_person_ist_nichts_geschuetzt(h, ws):
-    assert (await ws("daten"))["schutz"] == {"noetig": False, "offen": True}
+    assert (await ws("daten"))["schutz"] == {"noetig": False, "offen": True, "laenge": 0}
     assert (await ws("befehl", was="aendere", daten={"teil": {"code": {"ausschalten": False}}}))["antwort"] == {}
 
 
 async def test_erste_person_schaltet_den_schutz_ein_und_bleibt_selbst_drin(h, ws):
     r = await ws("befehl", was="person", daten={"name": "Anna", "code": "1234"})
-    assert r["daten"]["schutz"] == {"noetig": True, "offen": True}
+    assert r["daten"]["schutz"] == {"noetig": True, "offen": True, "laenge": 4}
     assert [p["name"] for p in r["daten"]["personen"]] == ["Anna"]
 
 
@@ -177,7 +177,7 @@ async def test_ohne_code_laesst_sich_nichts_aendern(h, ws, befehl):
 async def test_ohne_code_sind_die_personen_nicht_zu_sehen(h, ws):
     await h.a.async_person({"name": "Anna", "code": "1234"})
     d = await ws("daten")
-    assert (d["personen"], d["schutz"]) == ([], {"noetig": True, "offen": False})
+    assert (d["personen"], d["schutz"]) == ([], {"noetig": True, "offen": False, "laenge": 4})
     assert KUECHE in d["sensoren"]
 
 
@@ -355,3 +355,18 @@ async def test_das_geraet_bekommt_dieselben_angaben(h, ws):
     geraet, panel = await api.async_daten(h.a), await ws("daten")
     assert geraet["herkunft"][links]["hersteller"] == "Firma"
     assert {k: geraet[k] for k in ("herkunft", "sensoren", "auswahl")} == {k: panel[k] for k in ("herkunft", "sensoren", "auswahl")}
+
+
+async def test_so_viele_kreise_wie_der_code_ziffern_hat(h, ws):
+    async def laengen():
+        return api.zustand(h.a)["code_laenge"], (await ws("daten"))["schutz"]["laenge"]
+
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    assert await laengen() == (4, 4)
+    # Ein ablaufender Code schaltet aus, öffnet aber keine Einstellungen
+    gast = await h.a.async_person({"name": "Gast", "code": "567890", "bis": api.time.time() + 1000})
+    assert await laengen() == (0, 4)
+    await h.a.async_person({"id": gast["id"], "bis": 1})
+    assert await laengen() == (4, 4)
+    await h.a.async_person({"name": "Bert", "code": "97531"})
+    assert await laengen() == (0, 0)

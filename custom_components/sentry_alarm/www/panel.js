@@ -157,7 +157,7 @@ class SentryPanel extends HTMLElement {
     this.seiten.gezeichnet = () => this.gezeichnet();
     const s = w.getElementById('sperre');
     s.onsubmit = e => { e.preventDefault(); this.oeffne(); };
-    s.oninput = () => this.stellen();
+    s.oninput = () => this.stellen(true);
     s.onclick = e => { if (e.target.closest('[data-ab]')) this.brichAb(); };
   }
 
@@ -273,10 +273,15 @@ class SentryPanel extends HTMLElement {
     }
   }
 
-  stellen() {
+  // So viele Felder, wie der Code Ziffern hat. Sind die Codes verschieden lang, erst vier und dann mehr
+  stellen(getippt) {
     const s = this.shadowRoot.getElementById('sperre'), f = s.querySelector('input');
     f.value = f.value.replace(/\D/g, '');
-    s.querySelectorAll('i').forEach((k, i) => { k.className = i < f.value.length ? 'da' : i === f.value.length ? 'dran' : ''; });
+    const fest = this.seiten.d.schutz.laenge, zahl = fest || Math.max(4, f.value.length);
+    f.maxLength = fest || 6;
+    s.querySelector('button').hidden = !!fest;
+    s.querySelectorAll('i').forEach((k, i) => { k.hidden = i >= zahl; k.className = i < f.value.length ? 'da' : i === f.value.length ? 'dran' : ''; });
+    if (getippt && fest && f.value.length === fest) this.oeffne();
   }
 
   async oeffne() {

@@ -211,6 +211,16 @@ class Anlage:
         """Ohne angelegte Person wird nie ein Code verlangt, sonst käme keiner mehr hinein."""
         return bool(self._unbegrenzt)
 
+    def code_laenge(self, *, unbegrenzt: bool = False) -> int:
+        """So viele Ziffern haben alle Codes, die gerade gelten. 0 = sie sind verschieden lang."""
+        jetzt = time.time()
+        laengen = {
+            p.get("laenge", 0)
+            for p in self.buch["personen"]
+            if p.get("an", True) and not (p.get("bis") and (unbegrenzt or p["bis"] <= jetzt))
+        }
+        return laengen.pop() if len(laengen) == 1 else 0
+
     def code_noetig(self, wofuer: str) -> bool:
         return self.einstellungen["code"][wofuer] and self.geschuetzt
 
