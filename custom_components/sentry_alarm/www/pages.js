@@ -17,6 +17,8 @@ const ZEICHEN = {
 };
 const dauer = s => !s ? 'Sofort' : s < 120 || s % 60 ? s + ' s' : s / 60 + ' min';
 const anzahl = l => l.length ? String(l.length) : 'Aus';
+// Wie in der Integration: Gruppen werden ergänzt, alles andere ersetzt
+const mische = (alt, neu) => neu && typeof neu === 'object' && !Array.isArray(neu) ? Object.entries(neu).reduce((o, [k, w]) => ({...o, [k]: mische(o[k], w)}), {...alt}) : neu;
 
 // ---- Bausteine
 
@@ -44,12 +46,14 @@ export class Seiten {
     this.start = start;
     this.pfad = [start];
     this.entwurf = {};
+    this.laufend = 0;
     wohin.addEventListener('click', e => this.klick(e));
     wohin.addEventListener('change', e => this.geaendert(e));
   }
 
   zeige(daten) {
-    this.d = daten;
+    if (this.laufend) return;
+    this.d = this.sicher = daten;
     if (!this.ort.contains(this.tippt())) this.male();
   }
 
@@ -114,13 +118,19 @@ export class Seiten {
 
   async tu(was, daten) {
     this.fehler = '';
+    this.laufend++;
     try {
       const r = await this.befehl(was, daten);
-      this.d = r.daten;
-      this.male();
+      this.sicher = r.daten;
+      // Erst nach der letzten Änderung, sonst springt ein Schalter kurz zurück
+      if (!--this.laufend) {
+        this.d = r.daten;
+        this.male();
+      }
       return r.antwort || {};
     } catch (e) {
-      this.fehler = e.message || 'Das hat nicht geklappt.';
+      if (!--this.laufend) this.d = this.sicher;
+      this.fehler = e.still ? '' : (e.message || 'Das hat nicht geklappt').replace(/([^.!?])$/, '$1.');
       this.male();
       this.fehler = '';
       return null;
@@ -129,7 +139,10 @@ export class Seiten {
 
   // „modi.nacht.gehen“ wird zu {modi: {nacht: {gehen: …}}}. Entitäten enthalten selbst Punkte, daher |
   setze(pfad, wert) {
-    return this.tu('aendere', {teil: pfad.split('|').reduceRight((w, k) => ({[k]: w}), wert)});
+    const teil = pfad.split('|').reduceRight((w, k) => ({[k]: w}), wert);
+    this.d = {...this.d, einstellungen: mische(this.d.einstellungen, teil)};
+    this.male();
+    return this.tu('aendere', {teil});
   }
 
   hole(pfad) {
