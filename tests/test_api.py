@@ -22,6 +22,20 @@ async def test_uebersicht_ohne_geheimnisse(h):
     assert d["zustand"]["zustand"] == "aus"
 
 
+@pytest.mark.parametrize(
+    ("art", "wert", "soll"),
+    [("sensor", "84", 84), ("sensor", "9.4", 9), ("sensor", "unavailable", None), ("binary_sensor", "on", 0), ("binary_sensor", "off", None)],
+)
+async def test_batterie_des_geraets(h, art, wert, soll):
+    geraet = dr.async_get(h.hass).async_get_or_create(config_entry_id=h.hass.config_entries.async_entries("sentry_alarm")[0].entry_id, identifiers={("test", "bad")})
+    reg = er.async_get(h.hass)
+    fenster = reg.async_get_or_create("binary_sensor", "test", "bad", device_id=geraet.id, original_device_class="window")
+    akku = reg.async_get_or_create(art, "test", "bad_akku", device_id=geraet.id, original_device_class="battery")
+    h.hass.states.async_set(akku.entity_id, wert)
+    h.a.einstellungen["sensoren"][fenster.entity_id] = {**h.a.einstellungen["sensoren"][KUECHE]}
+    assert (await api.async_daten(h.a))["sensoren"][fenster.entity_id]["batterie"] == soll
+
+
 async def test_gekoppelte_geraete(h, monkeypatch):
     e = SimpleNamespace(title="Flur", data={"art": "geraet"})
     monkeypatch.setattr(h.hass.config_entries, "async_entries", lambda _d: [SimpleNamespace(data={}), e])
