@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar, device_registry as dr, entity_registry as er
+from homeassistant.loader import IntegrationNotLoaded, async_get_loaded_integration
 
 
 @callback
@@ -20,9 +23,8 @@ def raum(hass: HomeAssistant, entitaet: str) -> str:
 
 
 @callback
-def name(hass: HomeAssistant, entitaet: str) -> str:
-    """Bei Fenstern der Raum, bei Türen der Name des Geräts."""
-    r = raum(hass, entitaet)
+def voller_name(hass: HomeAssistant, entitaet: str) -> str:
+    """So heißt der Sensor in Home Assistant, ohne Kürzung."""
     e = er.async_get(hass).async_get(entitaet)
     voll = None
     if e and e.name:
@@ -32,6 +34,36 @@ def name(hass: HomeAssistant, entitaet: str) -> str:
     if not voll:
         zustand = hass.states.get(entitaet)
         voll = zustand.name if zustand else entitaet
+    return voll
+
+
+@callback
+def herkunft(hass: HomeAssistant, entitaet: str) -> dict[str, Any]:
+    """Was Home Assistant über das Gerät hinter einer Entität weiß. Unbekanntes fehlt."""
+    alles: dict[str, Any] = {"name": voller_name(hass, entitaet), "bereich": raum(hass, entitaet)}
+    if e := er.async_get(hass).async_get(entitaet):
+        try:
+            alles["ueber"] = async_get_loaded_integration(hass, e.platform).name
+        except IntegrationNotLoaded:
+            alles["ueber"] = e.platform
+        if e.device_id and (g := dr.async_get(hass).async_get(e.device_id)):
+            alles |= {
+                "hersteller": g.manufacturer,
+                "modell": g.model or g.model_id,
+                "version": g.sw_version,
+                "hardware": g.hw_version,
+                "seriennummer": g.serial_number,
+                "adressen": sorted([art, wert] for art, wert in g.connections),
+                "geraet": g.id,
+            }
+    return {k: w for k, w in alles.items() if w}
+
+
+@callback
+def name(hass: HomeAssistant, entitaet: str) -> str:
+    """Bei Fenstern der Raum, bei Türen der Name des Geräts."""
+    r = raum(hass, entitaet)
+    voll = voller_name(hass, entitaet)
     if not r:
         return voll
     if "tür" not in voll.lower() and "door" not in voll.lower():

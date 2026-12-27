@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import timedelta
 import time
 from typing import Any
@@ -37,6 +38,8 @@ _ART = {
     "carbon_monoxide": "gas",
     "tamper": "manipulation",
 }
+# Was auf den Seiten unter derselben Überschrift steht
+_GRUPPE = {"sonstige": "fenster", "wasser": "rauch", "gas": "rauch"}
 
 
 def _klasse(hass: HomeAssistant, entitaet: str) -> str | None:
@@ -57,10 +60,11 @@ def auswahl_sensoren(a: Anlage) -> list[dict[str, str]]:
     return sorted(gefunden, key=lambda x: x["name"].lower())
 
 
-async def async_sensoren_neu(a: Anlage, ids: list[str]) -> None:
-    """Sensoren mit passenden Vorgaben aufnehmen."""
+async def async_sensoren_neu(a: Anlage, ids: list[str], modus: str | None = None) -> None:
+    """Sensoren mit passenden Vorgaben aufnehmen, auf Wunsch nur für einen Modus."""
     if ids:
-        await a.async_aendere({"sensoren": {n: _vorgabe(a, n) for n in ids}})
+        nur = {"modi": [vol.In(MODI)(modus)]} if modus else {}
+        await a.async_aendere({"sensoren": {n: _vorgabe(a, n) | nur for n in ids}})
 
 
 @callback
@@ -217,7 +221,7 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
         if was == "aendere":
             await a.async_aendere(daten["teil"])
         elif was == "sensor_neu":
-            await async_sensoren_neu(a, [daten["id"]])
+            await async_sensoren_neu(a, [daten["id"]], daten.get("modus"))
         elif was == "person":
             p = _PERSON(daten)
             if "id" not in p and "name" not in p:
@@ -252,10 +256,36 @@ def _darf(hass: HomeAssistant, verbindung: Any, was: str) -> None:
         raise Unauthorized
 
 
+def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
+    """Im Panel ist Platz: Gleiche Namen werden ausgeschrieben, am runden Display bleibt der Raum."""
+    sensoren, neue = d["sensoren"], d["auswahl"]["sensoren"]
+    alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *a.einstellungen["alarm"]["kameras"])}
+    vorschlag = {x["id"]: names.herkunft(a.hass, x["id"]) for x in neue}
+    arten = {n: _GRUPPE.get(s["art"], s["art"]) for n, s in a.einstellungen["sensoren"].items()}
+
+    def mehrfach(eintraege: list[tuple[str, dict[str, Any]]]) -> list[tuple[dict[str, Any], str]]:
+        zahl = Counter((g, x["name"]) for g, x in eintraege)
+        return [(x, g) for g, x in eintraege if zahl[g, x["name"]] > 1]
+
+    da = [(arten[n], x | {"id": n}) for n, x in sensoren.items()]
+    for x, _ in mehrfach(da):
+        x["name"] = alle[x["id"]]["name"]
+    vor = [(_GRUPPE.get(x["art"], x["art"]), x | {"name": vorschlag[x["id"]]["name"]}) for x in neue]
+    for liste, woher in ((da, alle), (vor, vorschlag)):
+        for x, _ in mehrfach(liste):
+            if hersteller := woher[x["id"]].get("hersteller"):
+                x["name"] += f" ({hersteller})"
+    for _, x in da:
+        sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
+    d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: x["name"].lower())
+    return alle
+
+
 async def _daten_geschuetzt(a: Anlage, anmeldung: str | None) -> dict[str, Any]:
     """Wer keinen Code eingegeben hat, sieht auch nicht, wer einen hat."""
     offen = a.offen(anmeldung)
     d = await async_daten(a)
+    d["herkunft"] = _benenne(a, d)
     return {**d, "personen": d["personen"] if offen else [], "schutz": {"noetig": a.geschuetzt, "offen": offen}}
 
 

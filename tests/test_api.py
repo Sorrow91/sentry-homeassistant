@@ -285,3 +285,67 @@ async def test_neues_bild_meldet_sich_beim_panel(h, monkeypatch, pfad):
     assert v.raus[-1]["event"]["bild"] is None
     await h.a.mitteilungen._bild("camera.tuer", "Küche")
     assert v.raus[-1]["event"]["bild"] > 0
+
+
+def _sensor(h, nr, name, *, raum, art="window", **geraet):
+    """Sensor an einem Gerät, wie ihn eine Integration anlegt."""
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0].entry_id
+    g = dr.async_get(h.hass).async_get_or_create(config_entry_id=eintrag, identifiers={("test", nr)}, name=name, **geraet)
+    dr.async_get(h.hass).async_update_device(g.id, area_id=ar.async_get(h.hass).async_get_or_create(raum).id)
+    n = er.async_get(h.hass).async_get_or_create("binary_sensor", "test", nr, device_id=g.id, original_device_class=art).entity_id
+    h.hass.states.async_set(n, "off", {"device_class": art})
+    return n, g.id
+
+
+async def test_geraet_hinter_dem_sensor(h, ws):
+    n, g = _sensor(h, "1", "Bad Fenster", raum="Bad", manufacturer="Firma", model="F1", sw_version="1.2", hw_version="3", serial_number="S9", connections={("zigbee", "00:11")})
+    await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    assert (await ws("daten"))["herkunft"][n] == {
+        "name": "Bad Fenster", "bereich": "Bad", "hersteller": "Firma", "modell": "F1", "version": "1.2",
+        "hardware": "3", "seriennummer": "S9", "adressen": [["zigbee", "00:11"]], "ueber": "test", "geraet": g,
+    }
+
+
+async def test_sensor_ohne_geraet(h, ws):
+    d = await ws("daten")
+    assert d["herkunft"][KUECHE] == {"name": "kueche"}
+
+
+async def test_kamera_hat_auch_ein_geraet(h, ws):
+    h.hass.states.async_set("camera.tuer", "idle", {"friendly_name": "Türspion"})
+    h.a.einstellungen["alarm"]["kameras"] = ["camera.tuer"]
+    assert (await ws("daten"))["herkunft"]["camera.tuer"] == {"name": "Türspion"}
+
+
+async def test_gleiche_namen_werden_unterscheidbar(h, ws):
+    links, _ = _sensor(h, "1", "Bad Fenster Links", raum="Bad")
+    rechts, _ = _sensor(h, "2", "Bad Fenster Rechts", raum="Bad")
+    allein, _ = _sensor(h, "3", "Büro Fenster", raum="Büro")
+    for n in (links, rechts, allein):
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    d = (await ws("daten"))["sensoren"]
+    assert [d[n]["name"] for n in (links, rechts, allein)] == ["Bad Fenster Links", "Bad Fenster Rechts", "Büro"]
+    # Am runden Display bleibt der Raum
+    assert (await api.async_daten(h.a))["sensoren"][links]["name"] == "Bad"
+
+
+async def test_gleiche_geraetenamen_mit_hersteller(h, ws):
+    a, _ = _sensor(h, "1", "Bad Melder", raum="Bad", art="motion", manufacturer="Firma")
+    b, _ = _sensor(h, "2", "Bad Melder", raum="Bad", art="motion", manufacturer="Andere")
+    for n in (a, b):
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    d = (await ws("daten"))["sensoren"]
+    assert [d[n]["name"] for n in (a, b)] == ["Bad Melder (Firma)", "Bad Melder (Andere)"]
+
+
+async def test_vorschlaege_mit_vollem_namen(h, ws):
+    n, _ = _sensor(h, "1", "Bad Fenster Links", raum="Bad")
+    assert {"id": n, "name": "Bad Fenster Links", "art": "fenster"} in (await ws("daten"))["auswahl"]["sensoren"]
+
+
+async def test_neuer_sensor_nur_fuer_einen_modus(h):
+    h.hass.states.async_set("binary_sensor.neu", "off", {"device_class": "window"})
+    await api.async_befehl(h.a, "sensor_neu", {"id": "binary_sensor.neu", "modus": "nacht"})
+    assert h.a.einstellungen["sensoren"]["binary_sensor.neu"]["modi"] == ["nacht"]
+    with pytest.raises(ServiceValidationError):
+        await api.async_befehl(h.a, "sensor_neu", {"id": "binary_sensor.neu", "modus": "falsch"})

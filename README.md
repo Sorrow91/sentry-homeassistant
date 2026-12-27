@@ -6,7 +6,8 @@ Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeige
 
 ## Was sie kann
 
-- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren
+- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren. Geräte lassen sich direkt im Modus hinzufügen
+- Hersteller, Modell, Version und Adresse bei jedem Sensor und jeder Kamera, soweit Home Assistant sie kennt
 - Fenster, Türen, Bewegung, Rauch, Wasser, Gas und Manipulation überwachen. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
 - Bewegung in einem Raum als Hinweis, in zwei Räumen als Alarm, auf Wunsch schon ab einem Raum. Pause, solange der Saugroboter fährt
 - Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken. Antippen öffnet das Bild, die letzten 30 bleiben gespeichert
