@@ -1,0 +1,189 @@
+"""Gerät: was es angezeigt bekommt und was seine Knöpfe auslösen."""
+
+import base64
+import gzip
+import hashlib
+import json
+from types import SimpleNamespace
+
+from aioesphomeapi import HomeassistantServiceCall
+import pytest
+from test_hub import FLUR, KUECHE, RAUCH, h  # noqa: F401
+
+from custom_components.sentry_alarm import codes, device
+
+
+class Verbindung:
+    """Merkt sich, was ans Gerät geht."""
+
+    def __init__(self) -> None:
+        self.gesendet: list[tuple[str, str]] = []
+
+    async def execute_service(self, dienst, daten, **_kw) -> None:
+        self.gesendet.append((daten["was"], daten["wert"]))
+
+    def letzter(self, was: str):
+        return json.loads([w for x, w in self.gesendet if x == was][-1])
+
+
+@pytest.fixture
+async def g(h):  # noqa: F811
+    eintrag = SimpleNamespace(
+        data={"art": "geraet", "host": "x", "psk": "", "mac": "aabbccddeeff"}, options={}, title="Sentry", entry_id="1"
+    )
+    h.hass.data[device.ANLAGE] = h.a
+    ger = device.Geraet(h.hass, eintrag)
+    ger.client = Verbindung()
+    ger.dienst = SimpleNamespace(name="sentry")
+    ger.verbunden = True
+    ger.h = h
+    ger.beobachte()
+    yield ger
+    ger.beende_beobachten()
+
+
+async def ereignis(g, aktion: str, anzahl: int = 0, wert: str = "") -> None:
+    g.ruf(
+        HomeassistantServiceCall(
+            service="esphome.sentry", is_event=True, data={"aktion": aktion, "anzahl": str(anzahl), "wert": wert}
+        )
+    )
+    await g.h.hass.async_block_till_done()
+
+
+async def test_zeigt_den_stand(g) -> None:
+    g.h.hass.states.async_set(KUECHE, "on", {"device_class": "window"})
+    await g.h.hass.async_block_till_done()
+    d = g.client.letzter("stand")
+    assert (d["zustand"], d["fenster"], d["mit_offen"]) == ("disarmed", ["kueche"], True)
+    assert "abwesend" in d["modi"]
+
+
+async def test_einschalten_und_ausschalten(g) -> None:
+    await g.h.a.async_aendere({"modi": {"abwesend": {"gehen": 60}}})
+    await ereignis(g, "scharf_abwesend")
+    assert g.h.a.zentrale.zustand == "geht"
+    d = g.client.letzter("stand")
+    assert d["zustand"] == "arming" and d["dauer"] == 60 and d["seit"] < 2000
+    p = await _person(g, "Anna")
+    await ereignis(g, "ausschalten", wert=p)
+    assert g.h.a.zentrale.zustand == "aus"
+    assert g.h.a.zentrale.wer == "Anna"
+    assert g.client.letzter("stand")["wer"] == "Anna"
+
+
+async def _person(g, name: str) -> str:
+    # Personen lassen sich nur bei ausgeschaltetem Alarm anlegen
+    g.h.a.buch["personen"].append({"id": "p1", "name": name, "an": True, "bis": None, "hash": ""})
+    return "p1"
+
+
+async def test_unbekannte_person_schaltet_nicht_aus(g) -> None:
+    await g.h.a.async_aendere({"modi": {"abwesend": {"gehen": 60}}})
+    await ereignis(g, "scharf_abwesend")
+    await ereignis(g, "ausschalten", wert="gibtsnicht")
+    assert g.h.a.zentrale.zustand == "geht"
+
+
+async def test_abgelehnt(g) -> None:
+    await g.h.a.async_aendere({"sensoren": {KUECHE: {"umgehen": False}}, "modi": {"abwesend": {"gehen": 0}}})
+    g.h.hass.states.async_set(KUECHE, "on")
+    await g.h.hass.async_block_till_done()
+    await ereignis(g, "scharf_abwesend")
+    assert any(json.loads(w).get("abgelehnt") for x, w in g.client.gesendet if x == "stand")
+
+
+async def test_codes_der_personen_kommen_aufs_geraet(g) -> None:
+    await g.h.a.async_person({"name": "Anna", "code": "1234"})
+    await g.h.a.async_person({"name": "Bert", "code": "987654", "an": False})
+    await g.h.hass.async_block_till_done()
+    d = g.client.letzter("personen")
+    s = hashlib.sha256(bytes.fromhex(d["salz"]) + b"1234").digest()
+    for _ in range(999):
+        s = hashlib.sha256(s).digest()
+    assert [(p["name"], p["laenge"], p["summe"], p["bis"]) for p in d["personen"]] == [("Anna", 4, s.hex(), 0)]
+
+
+async def test_gefahr_antippen_macht_die_sirene_aus(g) -> None:
+    await g.h.a.async_aendere({"alarm": {"sirene_bei_gefahr": True}})
+    g.h.hass.states.async_set(RAUCH, "on")
+    await g.h.hass.async_block_till_done()
+    assert g.h.hass.states.get("siren.s").state == "on"
+    assert g.client.letzter("stand")["gefahren"] == [{"name": "rauch", "art": "rauch"}]
+    await ereignis(g, "gefahr_ok")
+    assert g.h.hass.states.get("siren.s").state == "off"
+
+
+async def test_falscher_code_wird_gemeldet(g) -> None:
+    art = []
+    g.h.a.lausche_ereignisse(lambda a, d: art.append((a, d.get("anzahl"))))
+    await ereignis(g, "falscher_code", 3)
+    assert ("falscher_code", 3) in art
+
+
+def _antwort(g):
+    teile = [w.split(" ", 3) for x, w in g.client.gesendet if x == "antwort"]
+    assert {t[0] for t in teile} == {"7"}
+    text = "".join(t[3] for t in teile)
+    assert [int(t[1]) for t in teile] == [i * device.STUECK for i in range(len(teile))]
+    assert int(teile[0][2]) == len(text)
+    g.client.gesendet.clear()
+    return json.loads(gzip.decompress(base64.b64decode(text)))
+
+
+async def test_einstellungsseite_am_geraet(g) -> None:
+    await ereignis(g, "einstellungen", 7, json.dumps({"was": "daten"}))
+    assert KUECHE in _antwort(g)["daten"]["sensoren"]
+    teil = {"teil": {"modi": {"abwesend": {"gehen": 45}}}}
+    await ereignis(g, "einstellungen", 7, json.dumps({"was": "aendere", "daten": teil}))
+    assert _antwort(g)["daten"]["einstellungen"]["modi"]["abwesend"]["gehen"] == 45
+    await ereignis(g, "einstellungen", 7, json.dumps({"was": "gibtsnicht", "daten": {}}))
+    assert "fehler" in _antwort(g)
+    await ereignis(g, "einstellungen", 7, "kaputt")
+    assert "fehler" in _antwort(g)
+
+
+async def test_andere_alarmanlage_nur_anzeigen(g) -> None:
+    hass = g.h.hass
+    rufe = []
+
+    async def merke(ruf) -> None:
+        rufe.append((ruf.service, dict(ruf.data)))
+
+    for d in ("alarm_disarm", "alarm_arm_away", "alarm_arm_night"):
+        hass.services.async_register("alarm_control_panel", d, merke)
+    g.entry.options = {
+        "alarm": "alarm_control_panel.fremd",
+        "fenster": [KUECHE],
+        "tueren": [],
+        "bewegung": [FLUR],
+        "modi": ["abwesend", "nacht"],
+        "zeit_gehen": 40,
+        "zeit_kommen": 20,
+        "code": "",
+    }
+    g.beende_beobachten()
+    g.beobachte()
+    hass.states.async_set(KUECHE, "on")
+    hass.states.async_set(FLUR, "unavailable")
+    hass.states.async_set("alarm_control_panel.fremd", "pending", {"supported_features": 2, "post_pending_state": "armed_away"})
+    await hass.async_block_till_done()
+    d = g.client.letzter("stand")
+    assert (d["zustand"], d["dauer"], d["fenster"], d["modi"]) == ("arming", 40, ["kueche"], ["abwesend"])
+    assert d["bewegung_unklar"] == ["flur"]
+    hass.states.async_set("alarm_control_panel.fremd", "triggered", {"open_sensors": {KUECHE: "on"}})
+    await hass.async_block_till_done()
+    assert g.client.letzter("stand")["ausloeser"] == "kueche"
+    await ereignis(g, "ausschalten")
+    await ereignis(g, "scharf_nacht")
+    assert rufe[0] == ("alarm_disarm", {"entity_id": "alarm_control_panel.fremd"})
+    assert g.h.a.zentrale.zustand == "aus"
+    assert g.client.letzter("personen")["personen"] == []
+
+
+def test_summe_wie_am_geraet() -> None:
+    salz = bytes(range(16))
+    s = hashlib.sha256(salz + b"1234").digest()
+    for _ in range(999):
+        s = hashlib.sha256(s).digest()
+    assert codes.geraetesumme("1234", salz.hex()) == s.hex()

@@ -14,7 +14,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import entity_registry as er
 
 from . import alarmo, names
-from .const import DOMAIN
+from .const import ANLAGE, DOMAIN
 from .core import MODI
 from .hub import Anlage
 
@@ -43,6 +43,25 @@ def _klasse(hass: HomeAssistant, entitaet: str) -> str | None:
 
 
 @callback
+def auswahl_sensoren(a: Anlage) -> list[dict[str, str]]:
+    """Sensoren, die sich eignen und noch nicht dabei sind."""
+    gefunden = [
+        {"id": z.entity_id, "name": names.name(a.hass, z.entity_id), "art": art}
+        for z in a.hass.states.async_all("binary_sensor")
+        if z.entity_id not in a.einstellungen["sensoren"]
+        and not z.entity_id.startswith("binary_sensor.sentry_")
+        and (art := _ART.get(z.attributes.get("device_class") or ""))
+    ]
+    return sorted(gefunden, key=lambda x: x["name"].lower())
+
+
+async def async_sensoren_neu(a: Anlage, ids: list[str]) -> None:
+    """Sensoren mit passenden Vorgaben aufnehmen."""
+    if ids:
+        await a.async_aendere({"sensoren": {n: _vorgabe(a, n) for n in ids}})
+
+
+@callback
 def _auswahl(a: Anlage) -> dict[str, Any]:
     """Alles, was sich in Home Assistant dafür eignet."""
     hass = a.hass
@@ -53,13 +72,6 @@ def _auswahl(a: Anlage) -> dict[str, Any]:
             key=lambda x: x["name"].lower(),
         )
 
-    sensoren = [
-        {"id": z.entity_id, "name": names.name(hass, z.entity_id), "art": art}
-        for z in hass.states.async_all("binary_sensor")
-        if z.entity_id not in a.einstellungen["sensoren"]
-        and not z.entity_id.startswith("binary_sensor.sentry_")
-        and (art := _ART.get(z.attributes.get("device_class") or ""))
-    ]
     kontakte = [
         {"id": z.entity_id, "name": names.name(hass, z.entity_id)}
         for z in hass.states.async_all("binary_sensor")
@@ -71,7 +83,7 @@ def _auswahl(a: Anlage) -> dict[str, Any]:
         if d not in ("send_message", "persistent_notification", "notify")
     ]
     return {
-        "sensoren": sorted(sensoren, key=lambda x: x["name"].lower()),
+        "sensoren": auswahl_sensoren(a),
         "kontakte": sorted(kontakte, key=lambda x: x["name"].lower()),
         "sirenen": liste("siren"),
         "schalter": liste("switch"),
@@ -188,7 +200,7 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
         if was == "aendere":
             await a.async_aendere(daten["teil"])
         elif was == "sensor_neu":
-            await a.async_aendere({"sensoren": {daten["id"]: _vorgabe(a, daten["id"])}})
+            await async_sensoren_neu(a, [daten["id"]])
         elif was == "person":
             p = _PERSON(daten)
             if "id" not in p and "name" not in p:
@@ -211,9 +223,8 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
 
 
 def _anlage(hass: HomeAssistant) -> Anlage:
-    for e in hass.config_entries.async_loaded_entries(DOMAIN):
-        if isinstance(e.runtime_data, Anlage):
-            return e.runtime_data
+    if a := hass.data.get(ANLAGE):
+        return a
     raise HomeAssistantError(translation_domain=DOMAIN, translation_key="nicht_bereit")
 
 

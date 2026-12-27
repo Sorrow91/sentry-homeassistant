@@ -27,6 +27,14 @@ def pruefsumme(code: str, salz: str) -> str:
     return hashlib.scrypt(code.encode(), salt=bytes.fromhex(salz), n=2**14, r=8, p=1).hex()
 
 
+def geraetesumme(code: str, salz: str) -> str:
+    """So rechnet ein Sentry-Gerät. Damit kennt es den Code nicht und nimmt ihn auch ohne Rückfrage an."""
+    s = hashlib.sha256(bytes.fromhex(salz) + code.encode()).digest()
+    for _ in range(999):
+        s = hashlib.sha256(s).digest()
+    return s.hex()
+
+
 def _finde(buch: dict[str, Any], code: str) -> dict[str, Any] | None:
     # Ein Salz für alle: So reicht eine Rechnung, egal wie viele Personen es gibt
     summe = pruefsumme(code, buch["salz"])

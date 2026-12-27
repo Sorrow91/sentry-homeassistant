@@ -4,10 +4,55 @@
       "user": {
         "title": "Sentry Alarm einrichten",
         "description": "Sensoren, Modi und Codes stehen danach in der Seitenleiste unter „Sentry“."
+      },
+      "gefunden": {
+        "title": "Sentry verbinden",
+        "description": "Danach zeigen Home Assistant und das Display dieselbe Zahl."
+      },
+      "adresse": {
+        "title": "Sentry verbinden",
+        "description": "Neue Geräte im selben WLAN findet Home Assistant selbst. Hier geht es mit der Adresse, sie steht am Display unter „Gerät“.",
+        "data": {
+          "host": "Adresse"
+        }
+      },
+      "koppeln": {
+        "title": "Sentry verbinden"
+      },
+      "nochmal": {
+        "title": "Sentry verbinden",
+        "description": "Mit „Absenden“ noch einmal versuchen."
+      },
+      "neu": {
+        "title": "Sentry neu verbinden",
+        "description": "Das Gerät kennt diese Verbindung nicht mehr, zum Beispiel nach dem Zurücksetzen."
+      },
+      "sensoren": {
+        "title": "Sensoren auswählen",
+        "description": "Gefundene Fenster, Türen, Bewegungsmelder, Rauch- und Wassermelder.",
+        "data": {
+          "sensoren": "Sensoren"
+        }
       }
     },
     "abort": {
-      "already_configured": "Sentry Alarm ist schon eingerichtet."
+      "already_configured": "Schon eingerichtet.",
+      "gekoppelt": "Sentry ist schon mit einem anderen Home Assistant verbunden. Am Gerät unter „Verbindung“ lässt es sich trennen.",
+      "nicht_erreichbar": "Sentry ist unter dieser Adresse nicht erreichbar.",
+      "already_in_progress": "Das Einrichten läuft schon.",
+      "neu_gekoppelt": "Sentry ist wieder verbunden."
+    },
+    "flow_title": "{name}",
+    "progress": {
+      "koppeln": "Steht am Display dieselbe Zahl? Dann dort auf „Verbinden“ tippen.\n\n# {zahl}\n\nWarten auf Sentry …"
+    },
+    "error": {
+      "gekoppelt": "Sentry ist schon mit einem anderen Home Assistant verbunden. Am Gerät unter „Verbindung“ lässt es sich trennen.",
+      "nicht_erreichbar": "Sentry ist unter dieser Adresse nicht erreichbar.",
+      "alarm": "Zum Verbinden zuerst den Alarm ausschalten.",
+      "warten": "Bitte kurz warten und noch einmal versuchen.",
+      "fehler": "Die Zahlen passen nicht zusammen. Bitte noch einmal versuchen.",
+      "abgebrochen": "Am Display wurde nicht auf „Verbinden“ getippt."
     }
   },
   "entity": {
@@ -61,6 +106,35 @@
     },
     "nicht_bereit": {
       "message": "Sentry Alarm ist noch nicht gestartet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Alarmanlage",
+        "description": "Diese Alarmanlage zeigt und schaltet das Gerät.",
+        "data": {
+          "alarm": "Alarmanlage"
+        }
+      },
+      "fremd": {
+        "title": "Andere Alarmanlage",
+        "data": {
+          "fenster": "Fenster und Balkontüren",
+          "tueren": "Wohnungstür und andere Türen",
+          "bewegung": "Bewegungsmelder",
+          "modi": "Am Display einschalten",
+          "zeit_gehen": "Zeit zum Rausgehen",
+          "zeit_kommen": "Zeit zum Ausschalten",
+          "code": "Code der Alarmanlage"
+        },
+        "data_description": {
+          "modi": "Ohne Auswahl zeigt Sentry nur an und schaltet mit dem Code aus.",
+          "zeit_gehen": "Nur nötig, wenn beim Einschalten kein Countdown zu sehen ist.",
+          "zeit_kommen": "Das Gleiche für den Countdown beim Heimkommen.",
+          "code": "Nur nötig, wenn die Alarmanlage selbst einen verlangt."
+        }
+      }
     }
   }
 }

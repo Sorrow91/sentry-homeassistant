@@ -175,6 +175,7 @@ class Anlage:
             neu["hash"] = await self.hass.async_add_executor_job(
                 codes.pruefsumme, code, self.buch["salz"]
             )
+            neu["laenge"], neu["geraet"] = len(code), codes.geraetesumme(code, self.buch["salz"])
         personen = self.buch["personen"]
         if alt:
             personen[personen.index(alt)] = neu
