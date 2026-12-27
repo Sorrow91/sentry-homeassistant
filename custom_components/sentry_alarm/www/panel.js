@@ -51,6 +51,7 @@ select option{color:#111;background:#fff}
 .zur svg{width:22px;height:22px}
 .zur+h1{margin-top:6px}
 .tag{flex:none;min-height:44px;margin:-4px 0;padding:0;color:var(--leise);text-align:right;-webkit-appearance:none;appearance:none}
+.tag[type=date]{color:inherit}
 .weiter:has(.ic)+.weiter:has(.ic)::before{left:52px}
 .fehler{color:var(--rot);margin:-6px 4px 18px}
 .sperre{margin:-8px 4px 20px}

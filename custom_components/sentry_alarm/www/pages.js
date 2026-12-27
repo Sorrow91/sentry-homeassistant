@@ -327,12 +327,13 @@ export class Seiten {
     const neu = id === 'neu', p = neu ? {name: '', an: true, bis: null, ...this.entwurf} : this.d.personen.find(x => x.id === id);
     if (!p) return null;
     const tag = p.bis ? new Date(p.bis * 1000 - 1000).toLocaleDateString('sv') : '', d = neu ? 'data-entwurf' : 'data-person';
+    const begrenzt = neu ? this.entwurf.begrenzt : !!p.bis;
     return [neu ? 'Person hinzufügen' : p.name,
       gruppe('', [
         feld('Name', p.name, 'Erforderlich', `${d}="name"`),
         `<label class="zeile"><span>Code</span><input class="wert" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="${neu ? '4 bis 6 Ziffern' : 'Ändern'}" value="${E(neu ? this.entwurf.code : '')}" ${d}="code"></label>`,
       ]) +
-      gruppe('', [!neu && schalter('Aktiv', p.an, 'data-tu="aktiv"'), feld('Gültig bis', neu ? this.entwurf.bis : tag, '', `${d}="bis"`, 'date')], 'Ohne Datum gilt der Code unbegrenzt. Mit Datum passt er für Gäste.') +
+      gruppe('', [!neu && schalter('Aktiv', p.an, 'data-tu="aktiv"'), schalter('Zeitlich begrenzt', begrenzt, 'data-tu="begrenzt"'), begrenzt && feld('Gültig bis', neu ? this.entwurf.bis : tag, '', `${d}="bis"`, 'date')], begrenzt ? 'Danach funktioniert der Code nicht mehr.' : 'Der Code gilt unbegrenzt.') +
       (neu ? '<button type="button" class="haupt" data-tu="speichern">Speichern</button>' : gruppe('', [aktion('Person löschen', 'data-tu="loeschen"', 1)]))];
   }
 
@@ -350,14 +351,25 @@ export class Seiten {
   static bis(tag) { return tag ? new Date(tag + 'T23:59:59').getTime() / 1000 + 1 : null; }
   personId() { return this.pfad[this.pfad.length - 1].split('/')[1]; }
   async personFeld(f, w) {
-    if (f === 'code' && !w) return;
+    if (!w && f !== 'name') return;
     await this.tu('person', {id: this.personId(), [f]: f === 'bis' ? Seiten.bis(w) : w});
   }
   async t_aktiv() { const p = this.d.personen.find(x => x.id === this.personId()); await this.tu('person', {id: p.id, an: !p.an}); }
+  // Ein leeres Datumsfeld zeigt Safari mit dem heutigen Datum, deshalb gibt es das Feld nur mit Datum
+  async t_begrenzt() {
+    const woche = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv'), p = this.d.personen.find(x => x.id === this.personId());
+    if (p) return this.tu('person', {id: p.id, bis: p.bis ? null : Seiten.bis(woche)});
+    // Was gerade getippt wird, steht noch nicht im Entwurf
+    for (const f of this.ort.querySelectorAll('[data-entwurf]')) this.entwurf[f.dataset.entwurf] = f.value;
+    this.entwurf.begrenzt = !this.entwurf.begrenzt;
+    this.entwurf.bis = woche;
+    this.male();
+  }
   async t_loeschen() { await this.tu('person_weg', {id: this.personId()}); }
   async t_speichern() {
-    const {name, code, bis} = this.entwurf;
+    const {name, code, begrenzt, bis} = this.entwurf;
     if (!name?.trim()) return this.sage('Es fehlt ein Name.');
-    if (await this.tu('person', {name, code: code || '', bis: Seiten.bis(bis)})) this.zurueck();
+    if (begrenzt && !bis) return this.sage('Es fehlt ein Datum.');
+    if (await this.tu('person', {name, code: code || '', bis: begrenzt ? Seiten.bis(bis) : null})) this.zurueck();
   }
 }
