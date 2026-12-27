@@ -2,15 +2,16 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.4.1, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.5.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 
-- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren. Geräte lassen sich direkt im Modus hinzufügen
-- Hersteller, Modell, Version und Adresse bei jedem Sensor und jeder Kamera, soweit Home Assistant sie kennt
+- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren. Geräte lassen sich direkt im Modus hinzufügen, die Liste der Sensoren zeigt bei jedem seine Modi
+- Hersteller, Modell, Version und Adresse bei jedem Sensor, jeder Kamera und jedem Saugroboter, soweit Home Assistant sie kennt
 - Fenster, Türen, Bewegung, Rauch, Wasser, Gas und Manipulation überwachen. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
 - Bewegung in einem Raum als Hinweis, in zwei Räumen als Alarm, auf Wunsch schon ab einem Raum. Pause, solange der Saugroboter fährt
 - Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken. Antippen öffnet das Bild, die letzten 30 bleiben gespeichert
+- Live-Bild der Kameras als Vorschau, erst nach dem Antippen
 - Mitteilungen über die Home-Assistant-App, auch bei leerer Batterie oder stummem Sensor
 - Eigener Code je Person, auf Wunsch mit Ablaufdatum
 - Einstellungen und Codes in Home Assistant nur mit eigenem Code ändern
@@ -24,7 +25,7 @@ Nötig ist Home Assistant ab 2026.12.
 1. Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` in Home Assistant kopieren und Home Assistant neu starten.
 2. Mit Gerät: Home Assistant findet Sentry unter „Einstellungen“, „Geräte & Dienste“. „Hinzufügen“ antippen, am Display „Verbinden“ antippen, Sensoren auswählen.
    Ohne Gerät: dort „Integration hinzufügen“ und „Sentry Alarm“ wählen. Ein Gerät lässt sich später dazunehmen.
-3. In der Seitenleiste unter „Sentry“ steht alles Weitere. Kameras kommen dort unter „Sensoren“ dazu.
+3. In der Seitenleiste unter „Sentry“ steht alles Weitere. Kameras und Saugroboter kommen dort unter „Sensoren“ dazu.
 
 Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten.
 

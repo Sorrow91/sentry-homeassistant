@@ -370,3 +370,19 @@ async def test_so_viele_kreise_wie_der_code_ziffern_hat(h, ws):
     assert await laengen() == (4, 4)
     await h.a.async_person({"name": "Bert", "code": "97531"})
     assert await laengen() == (0, 0)
+
+
+async def test_saugroboter_mit_geraet_und_zustand(h, ws):
+    h.hass.states.async_set("vacuum.sauger", "docked", {"friendly_name": "Sauger"})
+    await api.async_befehl(h.a, "aendere", {"teil": {"bewegung": {"saugroboter": ["vacuum.sauger"]}}})
+    d = await ws("daten")
+    assert d["herkunft"]["vacuum.sauger"] == {"name": "Sauger"}
+    assert d["zustand"]["saugroboter"] == {"vacuum.sauger": "steht"}
+    v = Verbindung(True)
+    api._ws_zustand(h.hass, v, {"id": 1})
+    for z, erwartet, meldungen in (("cleaning", "faehrt", 1), ("returning", "faehrt", 1), ("docked", "steht", 2), ("unavailable", "unklar", 3)):
+        h.hass.states.async_set("vacuum.sauger", z, {"friendly_name": "Sauger"})
+        await h.hass.async_block_till_done()
+        assert (await ws("daten"))["zustand"]["saugroboter"] == {"vacuum.sauger": erwartet}
+        # Die Seite erfährt es sofort, aber nur, wenn sich etwas ändert
+        assert len([m for m in v.raus if m]) == 1 + meldungen

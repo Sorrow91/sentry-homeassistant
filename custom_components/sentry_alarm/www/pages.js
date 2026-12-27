@@ -240,15 +240,19 @@ export class Seiten {
   }
 
   s_sensoren() {
-    const {einstellungen: e, sensoren, auswahl} = this.d, frei = this.freieKameras().length;
+    const {einstellungen: e, sensoren, auswahl} = this.d, frei = this.freieKameras().length, sauger = this.freieSauger().length;
     const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
+    const da = Object.keys(MODI).filter(m => e.modi[m].an);
+    const wann = s => !s.an ? '' : IMMER.includes(s.art) ? 'Immer' : da.every(m => s.modi.includes(m)) ? 'Alle Modi' : da.filter(m => s.modi.includes(m)).map(m => MODI[m]).join(', ') || 'Kein Modus';
+    const unter = (n, s) => { const t = wann(s) + akku(sensoren[n].batterie); return t && `<small class="wann">${t}</small>`; };
     return ['Sensoren',
-      GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', akku(sensoren[n].batterie))))).join('') +
+      GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', unter(n, s))))).join('') +
       gruppe('Kameras', [...e.alarm.kameras.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm')), frei && weiter('kameraneu', 'Kamera hinzufügen', frei)]) +
+      gruppe('Saugroboter', [...e.bewegung.saugroboter.map(n => weiter('sauger/' + n, this.saugerName(n), this.saugt(n))), sauger && weiter('saugerneu', 'Saugroboter hinzufügen', sauger)]) +
       gruppe('', [weiter('neu', 'Sensor hinzufügen', auswahl.sensoren.length)])];
   }
 
-  // ---- Kameras und das Gerät hinter einer Entität
+  // ---- Kameras, Saugroboter und das Gerät hinter einer Entität
 
   kameraName(n) { return this.d.auswahl.kameras.find(k => k.id === n)?.name || n; }
   freieKameras() { return this.d.auswahl.kameras.filter(k => !this.d.einstellungen.alarm.kameras.includes(k.id)); }
@@ -263,6 +267,18 @@ export class Seiten {
   }
   s_kameraneu() {
     return ['Kamera hinzufügen', gruppe('', this.freieKameras().map(k => aktion(k.name, `data-pfad="alarm|kameras" data-wert="${E(k.id)}"`))) || '<p class="fuss">Keine weiteren Kameras gefunden.</p>'];
+  }
+
+  saugerName(n) { return this.d.auswahl.saugroboter.find(s => s.id === n)?.name || n; }
+  freieSauger() { return this.d.auswahl.saugroboter.filter(s => !this.d.einstellungen.bewegung.saugroboter.includes(s.id)); }
+  saugt(n) { return {faehrt: 'Fährt', steht: 'Steht', unklar: 'Nicht erreichbar'}[this.d.zustand.saugroboter?.[n]] || ''; }
+  s_sauger(n) {
+    if (!this.d.einstellungen.bewegung.saugroboter.includes(n)) return null;
+    return [this.saugerName(n), gruppe('', [text('Zustand', this.saugt(n))], 'Solange er fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.') + this.geraet(n) +
+      gruppe('', [aktion('Saugroboter entfernen', `data-pfad="bewegung|saugroboter" data-wert="${E(n)}"`, 1)])];
+  }
+  s_saugerneu() {
+    return ['Saugroboter hinzufügen', gruppe('', this.freieSauger().map(s => aktion(s.name, `data-pfad="bewegung|saugroboter" data-wert="${E(s.id)}"`)), 'Solange er fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.') || '<p class="fuss">Keine weiteren Saugroboter gefunden.</p>'];
   }
 
   geraet(n) {
@@ -286,9 +302,9 @@ export class Seiten {
         wahl('Art', s.art, Object.entries(ARTEN), `data-pfad="${p}|art"`),
         text('Zustand', x.lage === 'unklar' ? 'Nicht erreichbar' : kontakt ? (x.lage === 'offen' ? 'Offen' : 'Geschlossen') : x.lage === 'offen' ? 'Erkannt' : 'Ruhig'),
         x.batterie !== null && `<div class="zeile"><div>Batterie</div>${akku(x.batterie)}</div>`,
-        schalter('Verwenden', s.an, `data-pfad="${p}|an"`),
-      ], immer ? 'Wird immer überwacht, auch bei ausgeschaltetem Alarm.' : '') +
-      (immer ? '' : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
+        schalter('Sensor aktiv', s.an, `data-pfad="${p}|an"`),
+      ], !s.an ? 'Ausgeschaltet löst er keinen Alarm aus und meldet nichts.' : '') +
+      (!s.an ? '' : immer ? gruppe('', [text('Überwacht bei', 'Immer')], 'Auch bei ausgeschaltetem Alarm.') : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
         (kontakt ? gruppe('', [wahl('Alarm', s.sofort ? 1 : '', [[1, 'Sofort'], ['', 'Nach Countdown']], `data-ja="${p}|sofort"`)], '„Nach Countdown“ lässt Zeit zum Ausschalten, zum Beispiel an der Wohnungstür.') +
           gruppe('', [wahl('Offen beim Einschalten', s.umgehen ? 1 : '', [[1, 'Übergehen'], ['', 'Nicht einschalten']], `data-ja="${p}|umgehen"`)], 'Übergangene Sensoren werden wieder überwacht, sobald sie geschlossen wurden.')
           : gruppe('', [feld('Raum', s.raum, x.name, `data-pfad="${p}|raum"`)], 'Melder mit demselben Raum zählen als einer.'))) +
@@ -303,7 +319,7 @@ export class Seiten {
         wahl('Alarm', b.regel, [['zwei', 'Ab zwei Räumen'], ['eins', 'Ab einem Raum']], 'data-pfad="bewegung|regel"'),
         b.regel === 'zwei' && wahl('Innerhalb von', b.zeit, [...new Set([60, 120, 180, 300, 600, 900, b.zeit])].sort((x, y) => x - y).map(s => [s, s % 60 ? s + ' s' : s / 60 + ' min']), 'data-zahl data-pfad="bewegung|zeit"'),
       ], b.regel === 'zwei' ? 'Bewegung in nur einem Raum ist ein Hinweis, kein Alarm.' : 'Jede erkannte Bewegung löst Alarm aus.') +
-      gruppe('Pause beim Saugen', a.saugroboter.map(s => schalter(s.name, b.saugroboter.includes(s.id), `data-pfad="bewegung|saugroboter" data-wert="${E(s.id)}"`)), 'Solange der Saugroboter fährt, zählt Bewegung nicht. Fenster und Türen bleiben überwacht.')];
+      (a.saugroboter.length ? '<p class="fuss">Pausen für den Saugroboter stehen unter „Sensoren“.</p>' : '')];
   }
 
   s_beialarm() {

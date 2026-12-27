@@ -143,6 +143,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "code_laenge": a.code_laenge(),
         "gesperrt": a.pruefer.gesperrt,
         "bild": a.mitteilungen.letztes_bild,
+        "saugroboter": {n: a.sauger(n) for n in a.einstellungen["bewegung"]["saugroboter"]},
     }
 
 
@@ -162,7 +163,8 @@ def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
 def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
     """Auf den Seiten ist Platz: Gleiche Namen werden ausgeschrieben, am runden Display bleibt der Raum."""
     sensoren, neue = d["sensoren"], d["auswahl"]["sensoren"]
-    alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *a.einstellungen["alarm"]["kameras"])}
+    kameras, sauger = a.einstellungen["alarm"]["kameras"], a.einstellungen["bewegung"]["saugroboter"]
+    alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *kameras, *sauger)}
     vorschlag = {x["id"]: names.herkunft(a.hass, x["id"]) for x in neue}
     arten = {n: _GRUPPE.get(s["art"], s["art"]) for n, s in a.einstellungen["sensoren"].items()}
 

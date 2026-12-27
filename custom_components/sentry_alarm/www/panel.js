@@ -2,6 +2,7 @@
 
 const FASSUNG = new URL(import.meta.url).search;
 const {Seiten} = await import('./pages.js' + FASSUNG);
+const {Live} = await import('./live.js' + FASSUNG);
 await import('./card.js' + FASSUNG);
 
 const STIL = String.raw`*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -32,6 +33,7 @@ button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{ou
 .akku.schwach{color:var(--rot)}.akku.schwach .voll{fill:currentColor}
 .akku .nur{position:absolute;clip-path:inset(50%)}
 .zeile>.akku{margin:0;font-size:inherit}
+.wann{display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;margin-top:2px;font-size:14px;line-height:1.3;color:var(--leise)}.wann .akku{margin:0}
 .pf,.zur svg,.leer svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .pf{color:var(--leise);opacity:.65;margin:0 -5px 0 -6px}
 .zeile.aktion{display:flex;color:var(--blau)}
@@ -68,6 +70,13 @@ sentry-alarm-card{margin:0 0 32px}
 .weiter.blau>span{color:var(--blau)}
 .kopierbar{-webkit-user-select:text;user-select:text}
 .bild{display:block;width:100%;min-height:120px;background:var(--feld)}
+.vorschau{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:16/9;background:#1c1c1e}
+.vorschau svg{width:64px;fill:#fff}
+.vorschau circle{fill-opacity:.18}
+.vorschau video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.vorschau i{display:none}
+.vorschau.laedt i{display:block;width:34px;height:34px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:dreh 1s linear infinite}
+@keyframes dreh{to{transform:rotate(1turn)}}
 .code{position:relative;display:flex;justify-content:center;gap:10px;margin:24px 0 20px}
 .code i{flex:0 1 44px;height:54px;border-radius:12px;background:var(--karte);display:grid;place-items:center}
 .code i.da::after{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
@@ -109,7 +118,12 @@ const gruppe = (titel, zeilen) => `<div class="gruppe">${titel ? `<h2>${E(titel)
 // Dieselben Seiten wie am Gerät. Nach jedem Zeichnen sieht das Panel nach, ob sie geschützt sind
 class PanelSeiten extends Seiten {
   bilder = null;
+  live = null;
   male() {
+    if (this.live && this.d && this.live.seite === this.pfad.at(-1) && this.baue(this.live.seite)) {
+      // Neu zeichnen würde das laufende Bild anhalten
+      if (!this.live.fehler) { this.sage(this.fehler || ''); this.gezeichnet(); return; }
+    } else this.beende();
     super.male();
     if (!this.d) return;
     const seite = this.pfad.at(-1);
@@ -124,9 +138,34 @@ class PanelSeiten extends Seiten {
     history.pushState(null, '', '/config/devices/device/' + encodeURIComponent(id));
     window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: false}}));
   }
+  // Die Kamera läuft erst nach dem Antippen. Aus der Cloud dauert das und zählt auf deren Grenzen
+  t_live(n) {
+    this.beende();
+    this.male();
+    const l = {seite: this.pfad.at(-1), strom: new Live(this.hass(), n)}, k = document.createElement('div');
+    k.className = 'vorschau laedt';
+    k.append(l.strom.video, document.createElement('i'));
+    this.ort.querySelector('.vorschau').replaceWith(k);
+    this.live = l;
+    const schluss = l.strom.abbruch = e => {
+      if (this.live !== l) return;
+      l.strom.ende();
+      l.fehler = e.message || 'Das hat nicht geklappt.';
+      this.male();
+    };
+    l.strom.starte().then(() => { if (this.live === l) k.className = 'vorschau'; }, schluss);
+  }
+  beende() { this.live?.strom.ende(); this.live = null; }
+  t_dialog(n) { this.ort.dispatchEvent(new CustomEvent('hass-more-info', {bubbles: true, composed: true, detail: {entityId: n}})); }
+  vorschau(n) {
+    const fehler = this.live?.fehler;
+    return `<div class="gruppe"><h2>Vorschau</h2><div class="karte"><button type="button" class="vorschau" aria-label="Live-Bild ansehen" data-tu="live" data-wert="${E(n)}"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="31"/><path d="M26 21l19 11-19 11z"/></svg></button>` +
+      `${fehler ? `<button type="button" class="zeile aktion" data-tu="dialog" data-wert="${E(n)}">In Home Assistant ansehen</button>` : ''}</div>` +
+      `<p class="fuss">${fehler ? 'Kein Live-Bild. ' + E(fehler) : 'Lädt erst nach dem Antippen und endet, sobald du die Seite verlässt.'}</p></div>`;
+  }
   kameraBilder(n) {
     const l = this.bilder || [], neu = l.find(b => b.id === n);
-    return (neu ? this.bild(neu, 'Letztes Bild') : '') + (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '');
+    return this.vorschau(n) + (neu ? this.bild(neu, 'Letztes Bild') : '') + (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '');
   }
 
   // Nur im Panel: Bilder der Kameras bei Alarm
@@ -155,6 +194,8 @@ class SentryPanel extends HTMLElement {
     w.querySelector('nav').onclick = e => { const b = e.target.closest('button'); if (b) this.bereich(b.dataset.b); };
     this.seiten = new PanelSeiten(w.getElementById('seite'), (was, daten) => this.befehl(was, daten), () => this.gewechselt(), 'uebersicht');
     this.seiten.gezeichnet = () => this.gezeichnet();
+    this.seiten.hass = () => this._hass;
+    this.versteckt = () => { if (document.hidden && this.seiten.live) { this.seiten.beende(); this.seiten.male(); } };
     const s = w.getElementById('sperre');
     s.onsubmit = e => { e.preventDefault(); this.oeffne(); };
     s.oninput = () => this.stellen(true);
@@ -174,11 +215,12 @@ class SentryPanel extends HTMLElement {
   set route(r) { if (r?.path === '/bild') { this.zumBild = true; if (this._hass) this.zeigeBild(); } }
 
   connectedCallback() {
+    document.addEventListener('visibilitychange', this.versteckt);
     // Home Assistant kann die Werte setzen, bevor diese Datei fertig geladen ist
     for (const k of ['narrow', 'route', 'hass']) if (Object.hasOwn(this, k)) { const w = this[k]; delete this[k]; this[k] = w; }
     if (this._hass) this.lausche();
   }
-  disconnectedCallback() { this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
+  disconnectedCallback() { document.removeEventListener('visibilitychange', this.versteckt); this.seiten.beende(); this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
 
   lausche() {
     if (this.ab || !this.isConnected) return;

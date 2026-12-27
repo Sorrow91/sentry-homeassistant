@@ -328,17 +328,20 @@ class Anlage:
 
     def _lies_saugroboter(self) -> None:
         self.zentrale.saugt(
-            any(
-                (z := self.hass.states.get(n)) and z.state in _SAUGT
-                for n in self.einstellungen["bewegung"]["saugroboter"]
-            )
+            any(self.sauger(n) == "faehrt" for n in self.einstellungen["bewegung"]["saugroboter"])
         )
+
+    def sauger(self, entitaet: str) -> str:
+        if self.stumm(entitaet):
+            return "unklar"
+        return "faehrt" if self.hass.states.get(entitaet).state in _SAUGT else "steht"
 
     @callback
     def _sensor_neu(self, event: Event[Any]) -> None:
         n = event.data["entity_id"]
         if n in self.einstellungen["bewegung"]["saugroboter"]:
             self._lies_saugroboter()
+            self._sage_bescheid()
             return
         neu, alt = event.data["new_state"], event.data["old_state"]
         if neu and alt and neu.state == alt.state:
