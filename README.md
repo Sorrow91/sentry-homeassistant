@@ -1,0 +1,36 @@
+# Sentry Alarm
+
+Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
+
+**Stand:** Version 1.0.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+
+## Was sie kann
+
+- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren
+- Fenster, Türen, Bewegung, Rauch, Wasser, Gas und Manipulation überwachen. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
+- Bewegung in einem Raum als Hinweis, in zwei Räumen als Alarm, auf Wunsch schon ab einem Raum. Pause, solange der Saugroboter fährt
+- Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken
+- Mitteilungen über die Home-Assistant-App, auch bei leerer Batterie oder stummem Sensor
+- Eigener Code je Person, auf Wunsch mit Ablaufdatum
+- Mit dem Türschloss ein- und ausschalten
+- Runde Karte mit Ziffernfeld fürs Dashboard
+- Sensoren, Zeiten und Mitteilungen aus Alarmo übernehmen
+
+## Einbauen
+
+Nötig ist Home Assistant ab 2026.12.
+
+1. Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` in Home Assistant kopieren und Home Assistant neu starten.
+2. Mit Gerät: Home Assistant findet Sentry unter „Einstellungen“, „Geräte & Dienste“. „Hinzufügen“ antippen, am Display „Verbinden“ antippen, Sensoren auswählen.
+   Ohne Gerät: dort „Integration hinzufügen“ und „Sentry Alarm“ wählen. Ein Gerät lässt sich später dazunehmen.
+3. In der Seitenleiste unter „Sentry“ steht alles Weitere.
+
+Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten.
+
+Läuft Home Assistant nicht, überwacht die Alarmanlage nichts. Ein Sentry-Gerät kann dafür den Notbetrieb nutzen.
+
+## Entwickeln
+
+`pytest` startet für jeden Test ein echtes Home Assistant. `www/pages.js` läuft auch auf der Einstellungsseite des Geräts, dort heißt die Kopie `alarm_pages.js`.
+
+Teile der Alarmlogik orientieren sich an Alarmo, siehe [NOTICE](NOTICE).

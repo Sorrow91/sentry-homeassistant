@@ -20,8 +20,9 @@ button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{ou
 .zeile{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 16px;text-align:left;color:inherit;text-decoration:none}
 .zeile+.zeile::before{content:"";position:absolute;left:16px;right:0;top:0;border-top:1px solid var(--linie)}
 .zeile>:first-child{flex:1}
+.zeile>:first-child:not(.ic),.ic+span{min-width:min-content}
 .zeile output{color:var(--leise);text-align:right;overflow-wrap:anywhere}
-.weiter output{flex:none;max-width:60%}
+.weiter output{flex:0 1 auto;max-width:60%}
 .weiter:active,.aktion:active{background:var(--feld)}
 .zeile>.ic{flex:none;width:24px;height:24px;fill:none;stroke:var(--leise);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ic+span{flex:1}
@@ -34,9 +35,9 @@ button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{ou
 .schalter::after{content:"";position:absolute;left:2px;top:2px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);transition:transform .2s}
 .schalter[aria-checked=true]{background:#2fb950;box-shadow:none}
 .schalter[aria-checked=true]::after{transform:translateX(20px)}
-select{-webkit-appearance:none;appearance:none;min-height:44px;margin:-4px -4px -4px 0;padding:0 22px 0 8px;border-radius:8px;flex:none;color:var(--leise);text-align:right;text-align-last:right;background:no-repeat right 4px center/11px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 16' fill='none' stroke='%2388888f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3.5-3.5L9 6M2 10l3.5 3.5L9 10'/%3E%3C/svg%3E")}
+select{-webkit-appearance:none;appearance:none;min-height:44px;margin:-4px -4px -4px 0;padding:0 22px 0 8px;border-radius:8px;flex:0 1 auto;text-overflow:ellipsis;color:var(--leise);text-align:right;text-align-last:right;background:no-repeat right 4px center/11px 16px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 11 16' fill='none' stroke='%2388888f' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 6l3.5-3.5L9 6M2 10l3.5 3.5L9 10'/%3E%3C/svg%3E")}
 select option{color:#111;background:#fff}
-.wert{flex:none;width:60%;min-height:44px;margin:-4px 0;padding:0;border-radius:6px;text-align:right;text-overflow:ellipsis}
+.wert{flex:0 1 60%;min-height:44px;margin:-4px 0;padding:0;border-radius:6px;text-align:right;text-overflow:ellipsis}
 .wert::placeholder,.eingabe::placeholder{color:var(--leise);opacity:.75}
 .haupt{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border-radius:var(--rund);background:var(--voll);color:var(--aufvoll);font-weight:600;text-decoration:none;text-align:center;padding:8px 18px;margin:0 0 28px}
 .haupt.still{background:var(--karte);color:var(--blau)}
@@ -111,6 +112,7 @@ class SentryPanel extends HTMLElement {
 
   bereich(b) {
     this.jetzt = b;
+    if (b === 'geraete') this.lade();
     this.seiten.wurzel(b);
   }
 

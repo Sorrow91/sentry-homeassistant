@@ -3,4 +3,4 @@ Copyright (C) 2026 Sorrow91
 
 Der Ablauf der Alarmlogik (Zustände, Übergehen offener Sensoren, Verhalten bei
 Funklöchern und nach einem Neustart) orientiert sich an Alarmo.
-Alarmo: https://github.com/nielsfaber/alarmo, Apache License 2.0
+Alarmo: https://github.com/nielsfaber/alarmo, Apache License 2.0 (licenses/Apache-2.0.txt)

@@ -1,6 +1,7 @@
 """Daten für die Seiten, am Gerät wie in Home Assistant."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError
@@ -19,6 +20,14 @@ async def test_uebersicht_ohne_geheimnisse(h):
     assert h.a.buch["salz"] not in json.dumps(d)
     assert d["sensoren"][KUECHE] == {"name": "kueche", "lage": "zu", "batterie": None, "stoerung": None}
     assert d["zustand"]["zustand"] == "aus"
+
+
+async def test_gekoppelte_geraete(h, monkeypatch):
+    e = SimpleNamespace(title="Flur", data={"art": "geraet"})
+    monkeypatch.setattr(h.hass.config_entries, "async_entries", lambda _d: [SimpleNamespace(data={}), e])
+    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": False, "version": ""}]
+    e.runtime_data = SimpleNamespace(verbunden=True, version="2.0.0")
+    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": True, "version": "2.0.0"}]
 
 
 async def test_vorschlaege_nach_art(h):

@@ -186,7 +186,9 @@ export class Seiten {
   }
 
   s_geraete() {
-    return ['Geräte', '<p class="fuss">Kein Sentry gekoppelt.</p>'];
+    const l = this.d.geraete || [];
+    return ['Geräte', l.map(g => gruppe(l.length > 1 ? g.name : '', [text(l.length > 1 ? 'Zustand' : g.name, g.verbunden ? 'Verbunden' : 'Nicht erreichbar'), g.version && text('Version', g.version)])).join('') +
+      `<p class="fuss">${l.length ? 'Weitere Geräte' : 'Noch kein Sentry gekoppelt. Neue Geräte'} im selben WLAN findet Home Assistant selbst, unter „Einstellungen“, „Geräte &amp; Dienste“.</p>`];
   }
 
   s_alarm() {

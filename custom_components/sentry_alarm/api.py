@@ -138,6 +138,19 @@ def zustand(a: Anlage) -> dict[str, Any]:
     }
 
 
+@callback
+def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Gekoppelte Sentrys, auch gerade nicht erreichbare."""
+    liste = []
+    for e in hass.config_entries.async_entries(DOMAIN):
+        if e.data.get("art") == "geraet":
+            g = getattr(e, "runtime_data", None)
+            liste.append(
+                {"name": e.title, "verbunden": bool(g and g.verbunden), "version": g.version if g else ""}
+            )
+    return liste
+
+
 async def async_daten(a: Anlage) -> dict[str, Any]:
     """Alles für die Seiten. Prüfsummen der Codes bleiben hier."""
     e = a.einstellungen
@@ -155,6 +168,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
             }
             for n in e["sensoren"]
         },
+        "geraete": _geraete(a.hass),
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
         "alarmo": await alarmo.async_vorhanden(a.hass),
