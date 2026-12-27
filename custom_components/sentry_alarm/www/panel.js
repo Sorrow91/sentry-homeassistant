@@ -87,7 +87,7 @@ nav [aria-current=true]{color:var(--text);font-weight:600}
 const BEREICHE = [
   ['uebersicht', 'Übersicht', '<path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/>'],
   ['alarm', 'Alarm', '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V6z"/>'],
-  ['sensoren', 'Sensoren', '<rect x="4.5" y="4" width="15" height="16" rx="1.5"/><path d="M12 4v16M4.5 12h15"/>'],
+  ['sensoren', 'Sensoren', '<rect x="4" y="3.5" width="6" height="17" rx="1.8"/><path d="M7 7.5v.01M13.5 9.2a4.5 4.5 0 0 1 0 5.6M16.7 6.5a8.7 8.7 0 0 1 0 11"/>'],
   ['codes', 'Codes', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'],
   ['geraete', 'Geräte', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/>'],
 ];
