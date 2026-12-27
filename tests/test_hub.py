@@ -7,7 +7,7 @@ from conftest import starte
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 
-P = "alarm_control_panel.sentry_alarm_alarm"
+P = "alarm_control_panel.sentry_alarm"
 KUECHE, TUER, RAUCH, FLUR = (f"binary_sensor.{n}" for n in ("kueche", "tuer", "rauch", "flur"))
 
 
@@ -225,3 +225,8 @@ async def test_schloss_ohne_nuki_schaltet_aus(h):
     await h.setze("lock.tuer", "unlocked")
     assert h.z() == "disarmed"
     assert h.hass.states.get(P).attributes["changed_by"] == "Schloss"
+
+
+async def test_alarm_steht_nicht_doppelt_im_namen(hass):
+    await Aufbau(hass).los()
+    assert hass.states.get(P).attributes["friendly_name"] == "Sentry Alarm"

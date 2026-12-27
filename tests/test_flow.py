@@ -196,7 +196,7 @@ async def test_andere_alarmanlage_waehlen(h, netz) -> None:
     assert r["type"] == "create_entry", r
     assert (e.options["alarm"], e.options["fenster"], e.options["code"]) == ("alarm_control_panel.fremd", [KUECHE], "")
     r = await o.async_init(e.entry_id)
-    r = await o.async_configure(r["flow_id"], {"alarm": "alarm_control_panel.sentry_alarm_alarm"})
+    r = await o.async_configure(r["flow_id"], {"alarm": "alarm_control_panel.sentry_alarm"})
     assert r["type"] == "create_entry"
     assert not e.options.get("alarm")
 

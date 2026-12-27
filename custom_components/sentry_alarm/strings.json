@@ -56,11 +56,6 @@
     }
   },
   "entity": {
-    "alarm_control_panel": {
-      "alarm": {
-        "name": "Alarm"
-      }
-    },
     "binary_sensor": {
       "gefahr": {
         "name": "Gefahr"

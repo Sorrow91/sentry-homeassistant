@@ -37,6 +37,8 @@ async def async_setup_entry(
 class SentryAlarm(SentryEntitaet, AlarmControlPanelEntity):
     """Ein- und Ausschalten, Zustand, Auslöser."""
 
+    _attr_name = None  # Heißt wie das Gerät, sonst stünde „Alarm“ doppelt da
+
     @property
     def alarm_state(self) -> AlarmControlPanelState:
         z = self.anlage.zentrale
