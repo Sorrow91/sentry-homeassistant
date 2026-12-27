@@ -142,7 +142,7 @@ export class SentryKarte extends HTMLElement {
     const z = this.z, flaeche = tu => `<rect class="k" role="button" tabindex="0" data-tu="${tu}" aria-label="${tu === 'ein' ? 'Einschalten' : 'Ausschalten'}" x="-233" y="-233" width="466" height="466" fill="#000" fill-opacity="0"/>`;
     if (!z) return ['#3a3a3c', T(0, 44, 600, '#fff', 'Offline') + T(56, 28, 500, LEISE, 'Sentry Alarm')];
     const rot = z.zustand === 'alarm', gefahr = z.gefahren[0];
-    if (this.seite === 'code') return [rot ? '#ff3b30' : z.zustand === 'kommt' ? '#ff453a' : '#3a3a3c', (z.zustand === 'kommt' ? this.bogen('#ff453a') : '') + this.ziffern(rot), rot];
+    if (this.seite === 'code') return [rot ? '#ff3b30' : z.zustand === 'kommt' ? '#000' : '#3a3a3c', (z.zustand === 'kommt' ? this.bogen('#ff453a') : '') + this.ziffern(rot), rot];
     if (rot) return ['#ff3b30', SIRENE + T(0, 92, 600, '#fff', 'Alarm') + T(76, 32, 500, '#ffd5d1', z.ausloeser[0] || '') + T(140, 28, 600, '#fff', 'Antippen') + flaeche('aus'), 1];
     if (gefahr) return ['#ff3b30', SIRENE + T(0, 84, 600, '#fff', GEFAHR[gefahr.art]) + T(76, 32, 500, '#ffd5d1', gefahr.name) + (z.zustand === 'aus' ? '' : flaeche('aus')), 1];
     if (this.seite === 'modi') {
@@ -150,8 +150,8 @@ export class SentryKarte extends HTMLElement {
       return ['#30d158', z.modi.map((m, i) => { const y = (i - (n - 1) / 2) * h, offen = z.offen_fuer[m].length; return `<g class="k" role="button" tabindex="0" data-tu="${m}" aria-label="${NAMEN[m]}${offen ? ', ' + offen + ' offen' : ''}"><rect x="-140" y="${y - h / 2 + 5}" width="280" height="${h - 10}" rx="${(h - 10) / 2}" fill="#2c2c2e"/>${T(offen ? y - 11 : y, 30, 600, '#fff', NAMEN[m])}${offen ? T(y + 18, 20, 500, '#ffbe28', offen > 1 ? offen + ' offen' : z.offen_fuer[m][0] + ' offen') : ''}</g>`; }).join('')];
     }
     if (z.zustand === 'aus') return ['#30d158', SCHLOSS('#30d158', 0) + T(-4, 72, 600, '#fff', 'Aus') + T(62, 28, 500, this.hinweis ? '#ffbe28' : LEISE, this.hinweis || 'Antippen zum Einschalten') + this.leiste() + flaeche('ein')];
-    if (z.zustand === 'geht') return ['#ff9f0a', this.bogen('#ff9f0a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, NAMEN[z.modus]) + knopf(104, 'Abbrechen', 'aus', 230)];
-    if (z.zustand === 'kommt') return ['#ff453a', this.bogen('#ff453a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, z.ausloeser[0] || '') + knopf(104, 'Ausschalten', 'aus', 230)];
+    if (z.zustand === 'geht') return ['#000', this.bogen('#ff9f0a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, NAMEN[z.modus]) + knopf(104, 'Abbrechen', 'aus', 230)];
+    if (z.zustand === 'kommt') return ['#000', this.bogen('#ff453a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, z.ausloeser[0] || '') + knopf(104, 'Ausschalten', 'aus', 230)];
     if (this.seite === 'fragen') return ['#ff453a', SCHLOSS('#ff453a', 1) + T(-14, 60, 600, '#fff', NAMEN[z.modus]) + knopf(70, 'Ausschalten', 'aus', 250) + knopf(148, 'Zurück', 'zurueck', 170)];
     return ['#ff453a', SCHLOSS('#ff453a', 1) + T(2, 68, 600, '#fff', NAMEN[z.modus]) + (z.umgangen.length ? T(66, 28, 500, '#ffbe28', z.umgangen.length > 1 ? z.umgangen.length + ' offen' : z.umgangen[0] + ' offen') : '') + this.leiste() + flaeche('aus')];
   }

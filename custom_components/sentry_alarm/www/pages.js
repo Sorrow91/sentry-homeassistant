@@ -165,9 +165,10 @@ export class Seiten {
     const zeige = (t, l, w) => gruppe(t, l.map(n => weiter('sensor/' + n, sensoren[n].name, w(n))));
     const kontakt = n => e.sensoren[n].an && ['fenster', 'tuer', 'sonstige'].includes(e.sensoren[n].art);
     const gestoert = alle.filter(n => e.sensoren[n].an && (sensoren[n].stoerung || sensoren[n].lage === 'unklar'));
-    return ['Sentry',
+    const offen = alle.filter(n => kontakt(n) && sensoren[n].lage === 'offen');
+    return ['Übersicht',
       (alle.length ? '' : gruppe('', [weiter('alarm', 'Alarm einrichten', '')], 'Es sind noch keine Sensoren ausgewählt.')) +
-      zeige('Offen', alle.filter(n => kontakt(n) && sensoren[n].lage === 'offen'), () => 'Offen') +
+      (offen.length || !alle.some(kontakt) ? zeige('Fenster und Türen', offen, () => 'Offen') : gruppe('', [weiter('sensoren', 'Fenster und Türen', gestoert.some(kontakt) ? 'Störung' : 'Alle zu')])) +
       zeige('Störung', gestoert, n => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : 'Nicht erreichbar')];
   }
 

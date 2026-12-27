@@ -49,6 +49,7 @@ select option{color:#111;background:#fff}
 .sperre{margin:-8px 4px 20px}
 main{max-width:520px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 sentry-alarm-card{margin:0 0 32px}
+#oben:not([hidden])+#seite h1{position:absolute;clip-path:inset(50%)}
 .menue{width:44px;height:44px;margin:-8px 0 0 -8px;display:none;place-items:center}
 :host([schmal]) .menue{display:grid}
 .menue svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
@@ -91,7 +92,11 @@ class SentryPanel extends HTMLElement {
   set panel(p) {}
   set route(r) {}
 
-  connectedCallback() { if (this._hass) this.lausche(); }
+  connectedCallback() {
+    // Home Assistant kann die Werte setzen, bevor diese Datei fertig geladen ist
+    for (const k of ['narrow', 'hass']) if (Object.hasOwn(this, k)) { const w = this[k]; delete this[k]; this[k] = w; }
+    if (this._hass) this.lausche();
+  }
   disconnectedCallback() { this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
 
   lausche() {
