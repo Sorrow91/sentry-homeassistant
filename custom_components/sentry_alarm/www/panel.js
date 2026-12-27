@@ -57,6 +57,8 @@ select option{color:#111;background:#fff}
 .sperre{margin:-8px 4px 20px}
 main{max-width:520px;margin:0 auto;padding:20px max(16px,env(safe-area-inset-right)) calc(92px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 sentry-alarm-card{margin:0 0 32px}
+.fuss.gruppe{margin-bottom:24px}
+.bild{display:block;width:100%;min-height:120px;background:var(--feld)}
 .code{position:relative;display:flex;justify-content:center;gap:10px;margin:24px 0 20px}
 .code i{flex:0 1 44px;height:54px;border-radius:12px;background:var(--karte);display:grid;place-items:center}
 .code i.da::after{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
@@ -71,7 +73,7 @@ sentry-alarm-card{margin:0 0 32px}
 .menue{width:44px;height:44px;margin:-8px 0 0 -8px;display:none;place-items:center}
 :host([schmal]) .menue{display:grid}
 .menue svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,120px));justify-content:center;background:var(--karte);border-top:1px solid var(--linie);padding:5px 8px calc(5px + env(safe-area-inset-bottom));z-index:3}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,120px));justify-content:center;background:var(--karte);border-top:1px solid var(--linie);padding:5px 8px calc(5px + env(safe-area-inset-bottom));z-index:3}
 nav button{display:grid;justify-items:center;align-content:center;gap:2px;min-height:48px;font-size:12px;color:var(--leise);border-radius:10px}
 nav svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 nav [aria-current=true]{color:var(--text);font-weight:600}
@@ -85,13 +87,74 @@ nav [aria-current=true]{color:var(--text);font-weight:600}
 const BEREICHE = [
   ['uebersicht', 'Übersicht', '<path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/>'],
   ['alarm', 'Alarm', '<path d="M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V6z"/>'],
+  ['sensoren', 'Sensoren', '<rect x="4.5" y="4" width="15" height="16" rx="1.5"/><path d="M12 4v16M4.5 12h15"/>'],
   ['codes', 'Codes', '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>'],
   ['geraete', 'Geräte', '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/>'],
 ];
 
+const E = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
+const PFEIL = '<svg class="pf" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const weiter = (seite, name, wert = '') => `<button type="button" class="zeile weiter" data-seite="${E(seite)}"><span>${E(name)}</span><output>${E(wert)}</output>${PFEIL}</button>`;
+const gruppe = (titel, zeilen) => zeilen.length ? `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte">${zeilen.join('')}</div></div>` : '';
+
 // Dieselben Seiten wie am Gerät. Nach jedem Zeichnen sieht das Panel nach, ob sie geschützt sind
 class PanelSeiten extends Seiten {
-  male() { super.male(); if (this.d) this.gezeichnet(); }
+  bilder = null;
+  male() {
+    super.male();
+    if (!this.d) return;
+    const seite = this.pfad.at(-1);
+    // Sensoren haben hier einen eigenen Bereich. Beim Einrichten führt der Weg noch über „Alarm“
+    if (seite === 'alarm' && Object.keys(this.d.einstellungen.sensoren).length) this.ort.querySelector('[data-seite=sensoren]')?.remove();
+    if (['bild', 'bilder'].includes(seite)) this.ort.querySelector('.sperre')?.remove();
+    this.gezeichnet();
+  }
+
+  // Kameras stehen hier bei den Sensoren statt unter „Bei Alarm“
+  ohneKameras(seite) {
+    const d = this.d, e = d.einstellungen;
+    this.d = {...d, einstellungen: {...e, alarm: {...e.alarm, kameras: []}}, auswahl: {...d.auswahl, kameras: []}};
+    try { return seite(); } finally { this.d = d; }
+  }
+  s_alarm() { return this.ohneKameras(() => super.s_alarm()); }
+  s_beialarm() { return this.ohneKameras(() => super.s_beialarm()); }
+
+  s_sensoren() {
+    const [titel, inhalt] = super.s_sensoren(), da = this.d.einstellungen.alarm.kameras, frei = this.freieKameras().length;
+    const kameras = gruppe('Kameras', [...da.map(n => weiter('kamera/' + n, this.kameraName(n), 'Bild bei Alarm')), ...(frei ? [weiter('kameraneu', 'Kamera hinzufügen', frei)] : [])]);
+    // Vor „Sensor hinzufügen“, das steht immer zuletzt
+    const i = inhalt.lastIndexOf('<div class="gruppe">');
+    return [titel, inhalt.slice(0, i) + kameras + inhalt.slice(i)];
+  }
+  kameraName(n) { return this.d.auswahl.kameras.find(k => k.id === n)?.name || n; }
+  freieKameras() { return this.d.auswahl.kameras.filter(k => !this.d.einstellungen.alarm.kameras.includes(k.id)); }
+
+  s_kamera(n) {
+    if (!this.d.einstellungen.alarm.kameras.includes(n)) return null;
+    const l = this.bilder || [], neu = l.find(b => b.id === n);
+    return [this.kameraName(n), '<p class="fuss gruppe">Schickt bei Alarm ein Bild aufs Handy.</p>' + (neu ? this.bild(neu, 'Letztes Bild') : '') +
+      (l.length > 1 ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '') +
+      gruppe('', [`<button type="button" class="zeile aktion rot" data-pfad="alarm|kameras" data-wert="${E(n)}">Kamera entfernen</button>`])];
+  }
+  s_kameraneu() {
+    return ['Kamera hinzufügen', gruppe('', this.freieKameras().map(k => `<button type="button" class="zeile aktion" data-pfad="alarm|kameras" data-wert="${E(k.id)}">${E(k.name)}</button>`)) || '<p class="fuss">Keine weiteren Kameras gefunden.</p>'];
+  }
+
+  // Nur im Panel: Bilder der Kameras bei Alarm
+  s_bild() {
+    const {zustand: z} = this.d, l = this.bilder || [], neu = l[0];
+    // Bei laufendem Alarm nicht das Bild vom vorigen Mal zeigen
+    const da = neu && (z.zustand !== 'alarm' || neu.wann >= z.seit - 1);
+    const je = da ? l.filter((b, i) => neu.wann - b.wann < 180 && l.findIndex(x => x.kamera === b.kamera) === i) : [];
+    return ['Alarm', (je.length ? je.map(b => this.bild(b, b.kamera)).join('') : `<p class="fuss gruppe">${!this.bilder ? 'Lädt.' : z.zustand === 'alarm' ? 'Das Bild kommt gleich.' : 'Es gibt noch keine Bilder.'}</p>`) +
+      (l.length > je.length ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '')];
+  }
+  s_bilder() { return ['Frühere Bilder', (this.bilder || []).map(b => this.bild(b)).join('')]; }
+  bild(b, titel) {
+    const t = new Date(b.wann * 1000), tag = t.toDateString() === new Date().toDateString() ? 'Heute' : t.toLocaleDateString('de-DE', {day: 'numeric', month: 'long'});
+    const text = [tag, t.toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}) + ' Uhr', b.grund].filter(Boolean).join(', ');
+    return `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte"><img class="bild" loading="lazy" src="${E(b.url)}" alt="${E(b.kamera)}"></div><p class="fuss">${E(text)}</p></div>`;
+  }
 }
 
 class SentryPanel extends HTMLElement {
@@ -114,27 +177,50 @@ class SentryPanel extends HTMLElement {
     this._hass = h;
     this.toggleAttribute('dunkel', !!h.themes?.darkMode);
     if (this.karte) this.karte.hass = h;
-    if (erst) { this.bereich('uebersicht'); this.lausche(); }
+    if (erst) { this.bereich('uebersicht'); this.lausche(); if (this.zumBild) this.zeigeBild(); }
   }
   set narrow(n) { this.toggleAttribute('schmal', n); }
   set panel(p) {}
-  set route(r) {}
+  // Die Mitteilung bei Alarm öffnet /sentry/bild
+  set route(r) { if (r?.path === '/bild') { this.zumBild = true; if (this._hass) this.zeigeBild(); } }
 
   connectedCallback() {
     // Home Assistant kann die Werte setzen, bevor diese Datei fertig geladen ist
-    for (const k of ['narrow', 'hass']) if (Object.hasOwn(this, k)) { const w = this[k]; delete this[k]; this[k] = w; }
+    for (const k of ['narrow', 'route', 'hass']) if (Object.hasOwn(this, k)) { const w = this[k]; delete this[k]; this[k] = w; }
     if (this._hass) this.lausche();
   }
   disconnectedCallback() { this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
 
   lausche() {
     if (this.ab || !this.isConnected) return;
-    this.ab = this._hass.connection.subscribeMessage(() => this.lade(), {type: 'sentry_alarm/zustand'});
+    this.ab = this._hass.connection.subscribeMessage(() => { this.lade(); if (this.beimBild()) this.ladeBilder(); }, {type: 'sentry_alarm/zustand'});
     this.ab.catch(() => { this.ab = null; });
   }
 
   async lade() {
     try { this.seiten.zeige(await this._hass.callWS({type: 'sentry_alarm/daten'})); } catch (e) { this.seiten.sage(e.message); }
+  }
+
+  beimBild() { return ['bild', 'bilder', 'kamera'].includes(this.seiten.pfad.at(-1).split('/')[0]); }
+
+  zeigeBild() {
+    this.zumBild = false;
+    // Sonst öffnet jedes Neuladen wieder das Bild. Home Assistant muss es wissen, sonst wirkt die nächste Mitteilung nicht
+    if (location.pathname.endsWith('/bild')) {
+      history.replaceState(history.state, '', '/sentry');
+      window.dispatchEvent(new CustomEvent('location-changed', {detail: {replace: true}}));
+    }
+    this.bereich('uebersicht');
+    this.seiten.gehe('bild');
+  }
+
+  async ladeBilder() {
+    try {
+      const jetzt = Date.now(), alt = new Map((this.seiten.bilder || []).map(b => [b.wann + b.id, b])), l = await this._hass.callWS({type: 'sentry_alarm/bilder'});
+      // Die Adresse ist jedes Mal neu unterschrieben und gilt eine Stunde. Solange bleibt die alte, sonst lädt jedes Bild neu
+      this.seiten.bilder = l.map(b => { const a = alt.get(b.wann + b.id); return a && jetzt - a.geholt < 30 * 6e4 ? a : {...b, geholt: jetzt}; });
+      if (this.beimBild()) this.seiten.male();
+    } catch (e) { this.seiten.sage(e.message); }
   }
 
   bereich(b) {
@@ -149,6 +235,7 @@ class SentryPanel extends HTMLElement {
     w.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.b === this.jetzt));
     if (mit && !this.karte) { this.karte = document.createElement('sentry-alarm-card'); this.karte.hass = this._hass; oben.append(this.karte); }
     oben.hidden = !mit;
+    if (this.beimBild()) this.ladeBilder();
     scrollTo(0, 0);
   }
 

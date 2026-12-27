@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -99,7 +100,7 @@ async def test_alarmo_uebernehmen(h, pfad):
 async def test_seiten_nur_fuer_verwalter(h):
     from homeassistant.components import websocket_api
     befehle = h.hass.data[websocket_api.DOMAIN]
-    assert {b for b in befehle if b.startswith("sentry_alarm/")} == {"sentry_alarm/daten", "sentry_alarm/befehl", "sentry_alarm/oeffnen", "sentry_alarm/schalten", "sentry_alarm/zustand"}
+    assert {b for b in befehle if b.startswith("sentry_alarm/")} == {"sentry_alarm/bilder", "sentry_alarm/daten", "sentry_alarm/befehl", "sentry_alarm/oeffnen", "sentry_alarm/schalten", "sentry_alarm/zustand"}
 
 
 class Verbindung:
@@ -242,3 +243,45 @@ async def test_viele_codes_gleichzeitig_umgehen_die_sperre_nicht(h):
     await h.a.async_person({"name": "Anna", "code": "1234"})
     await asyncio.gather(*(h.a.async_oeffnen("x", f"00{n:02}") for n in range(20)), return_exceptions=True)
     assert h.a.pruefer.fehler == 5
+
+
+# ---- Bilder vom Alarm
+
+
+async def test_bilder_neueste_zuerst(h, ws, pfad):
+    h.hass.config.media_dirs = {"local": str(pfad / "media")}
+    assert await ws("bilder") == []
+    m = h.a.mitteilungen
+    ordner = pfad / "media" / "sentry_alarm"
+    m._lege_ab("camera.tuer", b"a", "Küche")
+    alt = next(ordner.glob("*.jpg"))
+    alt.rename(ordner / "2026-01-02_03-04-05_tuer.jpg")
+    os.utime(ordner / "2026-01-02_03-04-05_tuer.jpg", (1000, 1000))
+    m._lege_ab("camera.tuer", b"b", "Balkontür")
+    neu, frueher = await ws("bilder")
+    assert (neu["grund"], neu["kamera"], neu["id"]) == ("Balkontür", "tuer", "camera.tuer")
+    assert neu["url"].startswith("/media/local/sentry_alarm/") and "authSig=" in neu["url"]
+    assert (frueher["wann"], frueher["grund"]) == (1000, "")
+
+
+async def test_grund_ueberlebt_den_neustart(h, ws, pfad):
+    h.hass.config.media_dirs = {"local": str(pfad / "media")}
+    h.a.mitteilungen._lege_ab("camera.tuer", b"b", "Balkontür")
+    stand = json.loads(json.dumps(h.a.mitteilungen.stand()))
+    h.a.mitteilungen.gruende = {}
+    h.a.mitteilungen.laden(stand)
+    assert [b["grund"] for b in await ws("bilder")] == ["Balkontür"]
+
+
+async def test_neues_bild_meldet_sich_beim_panel(h, monkeypatch, pfad):
+    h.hass.config.media_dirs = {"local": str(pfad / "media")}
+    from homeassistant.components import camera
+
+    async def hole(hass, kamera, **_):
+        return camera.Image("image/jpeg", b"bild")
+    monkeypatch.setattr(camera, "async_get_image", hole)
+    v = Verbindung(True)
+    api._ws_zustand(h.hass, v, {"id": 1})
+    assert v.raus[-1]["event"]["bild"] is None
+    await h.a.mitteilungen._bild("camera.tuer", "Küche")
+    assert v.raus[-1]["event"]["bild"] > 0

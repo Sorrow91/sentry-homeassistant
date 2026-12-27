@@ -30,6 +30,7 @@ STOERUNG = {"batterie": "Batterie fast leer", "stumm": "Meldet sich nicht"}
 BILD_ALLE = 6
 BILD_BIS = 100
 BILDER_BEHALTEN = 30
+BILD_SEITE = "/sentry/bild"
 
 
 class Mitteilungen:
@@ -37,6 +38,15 @@ class Mitteilungen:
 
     def __init__(self, anlage: Anlage) -> None:
         self._a = anlage
+        # Auslöser je Bild, im Dateinamen stehen nur Zeit und Kamera
+        self.gruende: dict[str, str] = {}
+        self.letztes_bild: float | None = None
+
+    def stand(self) -> dict[str, Any]:
+        return {"bilder": self.gruende}
+
+    def laden(self, stand: dict[str, Any]) -> None:
+        self.gruende = stand.get("bilder", {})
 
     def ereignis(self, art: str, daten: dict[str, Any]) -> None:
         for titel, text, kennung, dringend in self._texte(art, daten):
@@ -125,6 +135,9 @@ class Mitteilungen:
                 }
         if bild:
             daten["image"] = bild
+        if bild or (kennung == "alarm" and dringend and self._a.einstellungen["alarm"]["kameras"]):
+            # iPhone und Android nennen das Ziel beim Antippen verschieden
+            daten |= {"url": BILD_SEITE, "clickAction": BILD_SEITE}
         await asyncio.gather(
             *(
                 self._a.ruf(*d.split(".", 1), self._inhalt(d, titel, text or titel, daten))
@@ -157,8 +170,10 @@ class Mitteilungen:
             else:
                 summe = hashlib.sha256(b.content).hexdigest()
                 if summe != erstes:
-                    adresse = await self._a.hass.async_add_executor_job(self._lege_ab, kamera, b.content)
+                    adresse = await self._a.hass.async_add_executor_job(self._lege_ab, kamera, b.content, text)
                     if adresse:
+                        self.letztes_bild = time.time()
+                        self._a.bild_da()
                         await self._sende("Alarm", text, f"bild_{kamera}", True, adresse, leise=True)
                     if erstes:
                         return
@@ -167,16 +182,38 @@ class Mitteilungen:
                 return
             await asyncio.sleep(BILD_ALLE)
 
-    def _lege_ab(self, kamera: str, inhalt: bytes) -> str | None:
+    def _ordner(self) -> tuple[str, Path] | None:
         """In den Medien, dort sind die Bilder nur angemeldet zu sehen."""
         medien = self._a.hass.config.media_dirs
         if not medien:
             return None
         quelle = "local" if "local" in medien else next(iter(medien))
-        ordner = Path(medien[quelle]) / DOMAIN
+        return quelle, Path(medien[quelle]) / DOMAIN
+
+    def bilder(self) -> list[dict[str, Any]]:
+        """Gespeicherte Bilder, das neueste zuerst. Liest den Ordner, also nicht in der Ereignisschleife."""
+        if (wo := self._ordner()) is None:
+            return []
+        quelle, ordner = wo
+        return [
+            {
+                "wann": datei.stat().st_mtime,
+                "kamera": "camera." + datei.stem.split("_", 2)[2],
+                "grund": self.gruende.get(datei.name, ""),
+                "pfad": f"/media/{quelle}/{DOMAIN}/{datei.name}",
+            }
+            for datei in sorted(ordner.glob("*_*_*.jpg"), reverse=True)
+        ]
+
+    def _lege_ab(self, kamera: str, inhalt: bytes, grund: str) -> str | None:
+        if (wo := self._ordner()) is None:
+            return None
+        quelle, ordner = wo
         ordner.mkdir(parents=True, exist_ok=True)
         datei = ordner / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{kamera.split('.')[1]}.jpg"
         datei.write_bytes(inhalt)
         for alt in sorted(ordner.glob("*.jpg"))[:-BILDER_BEHALTEN]:
             alt.unlink(missing_ok=True)
+        da = {d.name for d in ordner.glob("*.jpg")}
+        self.gruende = {n: g for n, g in {**self.gruende, datei.name: grund}.items() if n in da}
         return f"/media/{quelle}/{DOMAIN}/{datei.name}"

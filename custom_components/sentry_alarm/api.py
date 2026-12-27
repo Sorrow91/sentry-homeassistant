@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import time
 from typing import Any
 
@@ -9,6 +10,7 @@ import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
@@ -135,6 +137,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "code_ein": a.code_noetig("einschalten"),
         "code_aus": a.code_noetig("ausschalten"),
         "gesperrt": a.pruefer.gesperrt,
+        "bild": a.mitteilungen.letztes_bild,
     }
 
 
@@ -273,6 +276,29 @@ async def _ws_oeffnen(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any])
     verbindung.send_result(msg["id"], await _daten_geschuetzt(a, verbindung.refresh_token_id))
 
 
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/bilder"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def _ws_bilder(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
+    """Bilder vom Alarm, mit Adressen, die eine Stunde lang gelten."""
+    liste = await hass.async_add_executor_job(_anlage(hass).mitteilungen.bilder)
+    verbindung.send_result(
+        msg["id"],
+        [
+            {
+                "wann": b["wann"],
+                "grund": b["grund"],
+                "id": b["kamera"],
+                "kamera": z.name if (z := hass.states.get(b["kamera"])) else b["kamera"].split(".")[1],
+                "url": async_sign_path(
+                    hass, b["pfad"], timedelta(hours=1), refresh_token_id=verbindung.refresh_token_id
+                ),
+            }
+            for b in liste
+        ],
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/befehl",
@@ -337,5 +363,5 @@ def _ws_zustand(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> No
 
 @callback
 def async_melde_an(hass: HomeAssistant) -> None:
-    for befehl in (_ws_daten, _ws_befehl, _ws_oeffnen, _ws_schalten, _ws_zustand):
+    for befehl in (_ws_daten, _ws_befehl, _ws_oeffnen, _ws_bilder, _ws_schalten, _ws_zustand):
         websocket_api.async_register_command(hass, befehl)

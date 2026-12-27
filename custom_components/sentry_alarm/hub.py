@@ -88,6 +88,7 @@ class Anlage:
             self.pruefer.laden(stand.get("codes", {}))
             self.ausgaben.laden(stand.get("ausgaben", {}))
             self.waechter.laden(stand.get("waechter", {}))
+            self.mitteilungen.laden(stand.get("mitteilungen", {}))
         self._beobachte()
         self._beenden.append(async_at_started(self.hass, self._bereit))
         self._beenden.append(
@@ -365,6 +366,11 @@ class Anlage:
         self._sichere_stand()
         self._sage_bescheid()
 
+    def bild_da(self) -> None:
+        """Ein neues Bild vom Alarm liegt bereit."""
+        self._sichere_stand()
+        self._sage_bescheid()
+
     def _sage_bescheid(self) -> None:
         for f in list(self._zuhoerer):
             f()
@@ -388,6 +394,7 @@ class Anlage:
             "codes": self.pruefer.stand(),
             "ausgaben": self.ausgaben.stand(),
             "waechter": self.waechter.stand(),
+            "mitteilungen": self.mitteilungen.stand(),
         }
 
     def _sichere_stand(self) -> None:

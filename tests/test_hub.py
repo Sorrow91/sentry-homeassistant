@@ -198,6 +198,12 @@ async def test_stummer_sensor_wird_einmal_gemeldet(h, monkeypatch):
     assert h.texte() == [("Meldet sich nicht", "kueche")]
 
 
+async def test_ohne_kamera_oeffnet_antippen_nur_die_app(h):
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    assert "url" not in [d["data"] for b, _, d in h.rufe if b == "notify"][0]
+
+
 async def test_kamerabild_wird_nachgereicht(h, monkeypatch, pfad):
     from custom_components.sentry_alarm import messages
     from homeassistant.components import camera
@@ -216,6 +222,10 @@ async def test_kamerabild_wird_nachgereicht(h, monkeypatch, pfad):
     mit_bild = [d["data"]["image"] for b, _, d in h.rufe if b == "notify" and "image" in d["data"]]
     assert len(mit_bild) == 2
     assert all(m.startswith("/media/local/sentry_alarm/") for m in mit_bild)
+    # Antippen öffnet das Bild, auf dem iPhone mit „url“, auf Android mit „clickAction“
+    alarm = [d["data"] for b, _, d in h.rufe if b == "notify" and d["title"] == "Alarm"]
+    assert len(alarm) == 3
+    assert {(d["url"], d["clickAction"]) for d in alarm} == {("/sentry/bild", "/sentry/bild")}
 
 
 async def test_schloss_ohne_nuki_schaltet_aus(h):
