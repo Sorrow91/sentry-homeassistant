@@ -26,6 +26,12 @@ button:focus-visible,select:focus-visible,a:focus-visible,input:focus-visible{ou
 .weiter:active,.aktion:active{background:var(--feld)}
 .zeile>.ic{flex:none;width:24px;height:24px;fill:none;stroke:var(--leise);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .ic+span{flex:1}
+.akku{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:14px;line-height:1.3;color:var(--leise);white-space:nowrap}
+.akku svg{width:25px;height:12px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.akku .voll{fill:#2fb950;stroke:none}
+.akku.schwach{color:var(--rot)}.akku.schwach .voll{fill:currentColor}
+.akku .nur{position:absolute;clip-path:inset(50%)}
+.zeile>.akku{margin:0;font-size:inherit}
 .pf,.zur svg,.leer svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .pf{color:var(--leise);opacity:.65;margin:0 -5px 0 -6px}
 .zeile.aktion{display:flex;color:var(--blau)}

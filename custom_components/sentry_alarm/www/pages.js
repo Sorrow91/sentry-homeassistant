@@ -22,11 +22,14 @@ const mische = (alt, neu) => neu && typeof neu === 'object' && !Array.isArray(ne
 
 // ---- Bausteine
 
+// Kleine Batterie, gefüllt nach Ladung. 0 heißt nur „leer“, dann nennt der Sensor keine Prozente
+const akku = b => b === null || b === undefined ? '' : `<small class="akku${b <= 15 ? ' schwach' : ''}"><svg viewBox="0 0 27 13" aria-hidden="true"><rect x=".75" y=".75" width="22.5" height="11.5" rx="3.6"/><rect class="voll" x="2.5" y="2.5" width="${(Math.max(8, Math.min(100, b)) * .19).toFixed(1)}" height="8" rx="2"/><path d="M25.5 4.7v3.6"/></svg><span class="nur">Batterie </span>${b ? b + ' %' : 'Leer'}</small>`;
+
 const gruppe = (titel, zeilen, fuss) => {
   const z = zeilen.filter(Boolean);
   return z.length ? `<div class="gruppe">${titel ? `<h2>${E(titel)}</h2>` : ''}<div class="karte">${z.join('')}</div>${fuss ? `<p class="fuss">${E(fuss)}</p>` : ''}</div>` : '';
 };
-const weiter = (seite, name, wert, zeichen) => `<button type="button" class="zeile weiter" data-seite="${E(seite)}">${zeichen ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[zeichen]}</svg>` : ''}<span>${E(name)}</span><output>${E(wert)}</output>${PFEIL}</button>`;
+const weiter = (seite, name, wert, zeichen, unten = '') => `<button type="button" class="zeile weiter" data-seite="${E(seite)}">${zeichen ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ZEICHEN[zeichen]}</svg>` : ''}<span>${E(name)}${unten}</span><output>${E(wert)}</output>${PFEIL}</button>`;
 const text = (name, wert) => `<div class="zeile"><div>${E(name)}</div><output>${E(wert)}</output></div>`;
 const schalter = (name, an, daten) => `<div class="zeile"><div>${E(name)}</div><button type="button" class="schalter" role="switch" aria-label="${E(name)}" aria-checked="${!!an}" ${daten}></button></div>`;
 const wahl = (name, wert, moeglich, daten) => `<div class="zeile"><div>${E(name)}</div><select aria-label="${E(name)}" ${daten}>${moeglich.map(([w, t]) => `<option value="${E(w)}"${String(w) === String(wert ?? '') ? ' selected' : ''}>${E(t)}</option>`).join('')}</select></div>`;
@@ -175,7 +178,7 @@ export class Seiten {
 
   s_uebersicht() {
     const {einstellungen: e, sensoren} = this.d, alle = Object.keys(e.sensoren);
-    const zeige = (t, l, w) => gruppe(t, l.map(n => weiter('sensor/' + n, sensoren[n].name, w(n))));
+    const zeige = (t, l, w) => gruppe(t, l.map(n => weiter('sensor/' + n, sensoren[n].name, w(n), '', t === 'Störung' ? akku(sensoren[n].batterie) : '')));
     const kontakt = n => e.sensoren[n].an && ['fenster', 'tuer', 'sonstige'].includes(e.sensoren[n].art);
     const gestoert = alle.filter(n => e.sensoren[n].an && (sensoren[n].stoerung || sensoren[n].lage === 'unklar'));
     const offen = alle.filter(n => kontakt(n) && sensoren[n].lage === 'offen');
@@ -224,7 +227,7 @@ export class Seiten {
     const {einstellungen: e, sensoren, auswahl} = this.d;
     const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
     return ['Sensoren',
-      GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s))))).join('') +
+      GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', akku(sensoren[n].batterie))))).join('') +
       gruppe('', [weiter('neu', 'Sensor hinzufügen', auswahl.sensoren.length)])];
   }
 
@@ -241,7 +244,7 @@ export class Seiten {
       gruppe('', [
         wahl('Art', s.art, Object.entries(ARTEN), `data-pfad="${p}|art"`),
         text('Zustand', x.lage === 'unklar' ? 'Nicht erreichbar' : kontakt ? (x.lage === 'offen' ? 'Offen' : 'Geschlossen') : x.lage === 'offen' ? 'Erkannt' : 'Ruhig'),
-        x.batterie !== null && text('Batterie', x.batterie ? x.batterie + ' %' : 'Leer'),
+        x.batterie !== null && `<div class="zeile"><div>Batterie</div>${akku(x.batterie)}</div>`,
         schalter('Verwenden', s.an, `data-pfad="${p}|an"`),
       ], immer ? 'Wird immer überwacht, auch bei ausgeschaltetem Alarm.' : '') +
       (immer ? '' : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
