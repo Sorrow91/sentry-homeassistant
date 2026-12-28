@@ -231,6 +231,7 @@ class Geraet:
             "dauer": z["dauer"] if z["zustand"] in (GEHT, KOMMT) else 0,
             "ausloeser": z["ausloeser"][0] if z["ausloeser"] else "",
             "wer": "" if z["wer"] in (None, self.name) else z["wer"],
+            "schloss": a.schloss.anzeige(),
             "stoerungen": [
                 {"art": art, "name": api.names.name(self.hass, n)} for n, art in a.waechter.stoerungen.items()
             ],

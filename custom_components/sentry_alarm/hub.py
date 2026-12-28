@@ -442,6 +442,10 @@ class Anlage:
         self._sichere_stand()
         self._sage_bescheid()
 
+    def schloss_bewegt(self) -> None:
+        """Das Türschloss hat eine neue Lage."""
+        self._sage_bescheid()
+
     def _sage_bescheid(self) -> None:
         for f in list(self._zuhoerer):
             f()

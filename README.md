@@ -2,7 +2,7 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.7.1, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.8.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 
@@ -15,7 +15,7 @@ Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeige
 - Mitteilungen über die Home-Assistant-App, auch bei leerer Batterie oder stummem Sensor
 - Eigener Code je Person, auf Wunsch mit Ablaufdatum
 - Einstellungen und Codes in Home Assistant nur mit eigenem Code ändern
-- Mit dem Türschloss ein- und ausschalten
+- Mit dem Türschloss ein- und ausschalten, am Gerät zeigen, ob abgeschlossen ist
 - Runde Karte mit Ziffernfeld fürs Dashboard
 
 ## Einbauen

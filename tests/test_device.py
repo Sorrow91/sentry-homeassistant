@@ -254,3 +254,61 @@ async def test_nach_dem_update_steht_die_neue_firmware_da(g, caplog) -> None:
     await g._verbunden()
     assert reg.async_get(alt.id).sw_version == "2.5.0"
     assert "deprecated" not in caplog.text
+
+
+async def _schloss(g, **mehr) -> None:
+    g.h.hass.states.async_set("lock.nuki", "locked", {"friendly_name": "Nuki"})
+    await g.h.a.async_aendere({"schloss": {"entitaet": "lock.nuki", **mehr}})
+
+
+async def _lage(g, zustand: str) -> str:
+    await g.h.setze("lock.nuki", zustand)
+    return g.client.letzter("stand")["schloss"]["lage"]
+
+
+async def test_ohne_schloss_steht_keins_da(g) -> None:
+    await ereignis(g, "daten")
+    assert g.client.letzter("stand")["schloss"] is None
+
+
+async def test_zeigt_das_tuerschloss(g) -> None:
+    await _schloss(g)
+    assert g.client.letzter("stand")["schloss"] == {"lage": "zu", "name": "Tür"}
+    assert await _lage(g, "unlocked") == "auf"
+    assert await _lage(g, "locked") == "zu"
+    assert await _lage(g, "open") == "auf"
+
+
+async def test_waehrend_das_schloss_dreht_gilt_die_alte_lage(g) -> None:
+    await _schloss(g)
+    assert await _lage(g, "unlocking") == "zu"
+    assert await _lage(g, "unlocked") == "auf"
+    assert await _lage(g, "locking") == "auf"
+    assert await _lage(g, "locked") == "zu"
+
+
+async def test_schloss_klemmt_oder_meldet_sich_nicht(g) -> None:
+    await _schloss(g)
+    assert await _lage(g, "jammed") == "klemmt"
+    assert await _lage(g, "unavailable") == "unklar"
+    # Dreht es danach, ist die Lage weiter unbekannt, bis es fertig ist
+    assert await _lage(g, "locking") == "unklar"
+    assert await _lage(g, "locked") == "zu"
+    g.h.hass.states.async_remove("lock.nuki")
+    await g.h.hass.async_block_till_done()
+    assert g.client.letzter("stand")["schloss"]["lage"] == "unklar"
+
+
+async def test_schloss_heisst_wie_die_tuer(g) -> None:
+    g.h.hass.states.async_set("binary_sensor.haustuer", "off", {"friendly_name": "Haustür"})
+    await _schloss(g, tuer="binary_sensor.haustuer")
+    assert g.client.letzter("stand")["schloss"]["name"] == "Haustür"
+
+
+async def test_schloss_und_alarm_kommen_zusammen_an(g) -> None:
+    await _schloss(g)
+    await g.h.tu("alarm_arm_night")
+    vorher = len(g.client.gesendet)
+    await g.h.setze("lock.nuki", "unlocked")
+    neu = [json.loads(w) for x, w in g.client.gesendet[vorher:] if x == "stand"]
+    assert (neu[-1]["zustand"], neu[-1]["schloss"]["lage"]) == ("disarmed", "auf")

@@ -12,6 +12,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
+from . import names
 from .lock import Schloss, lies_nuki
 
 if TYPE_CHECKING:
@@ -20,6 +21,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _LAGE = {"locked": "zu", "unlocked": "auf", "open": "auf"}
+_ANZEIGE = {**_LAGE, "jammed": "klemmt"}
+_DREHT = ("locking", "unlocking", "opening")
 
 
 class Tuerschloss:
@@ -30,6 +33,7 @@ class Tuerschloss:
         self._logik: Schloss | None = None
         self._ab: list[CALLBACK_TYPE] = []
         self._wecker: CALLBACK_TYPE | None = None
+        self._zuletzt = "unklar"
 
     def nuki_kennung(self, entitaet: str | None) -> str | None:
         """Kennung eines Nuki, das über MQTT verbunden ist."""
@@ -52,6 +56,7 @@ class Tuerschloss:
             self._wecker()
             self._wecker = None
         self._logik = None
+        self._zuletzt = "unklar"
 
     async def async_start(self) -> None:
         """Beobachten, bei geänderter Auswahl neu."""
@@ -68,6 +73,8 @@ class Tuerschloss:
         for n in filter(None, (k["tuer"], k["entitaet"])):
             if s := hass.states.get(n):
                 self._neu(n, s.state)
+                if n == k["entitaet"]:
+                    self._merke(s.state)
         self._ab.append(
             async_track_state_change_event(
                 hass, [n for n in (k["entitaet"], k["tuer"]) if n], self._zustand
@@ -84,10 +91,30 @@ class Tuerschloss:
                 # Ohne das Schloss muss die Alarmanlage trotzdem laufen
                 _LOGGER.warning("MQTT ist aus, das Türschloss schaltet den Alarm nicht")
 
+    def anzeige(self) -> dict[str, str] | None:
+        """Lage und Name für das Display. Solange das Schloss dreht, gilt die alte Lage."""
+        k = self._a.einstellungen["schloss"]
+        if not k["entitaet"]:
+            return None
+        namen = [names.name(self._a.hass, n) for n in (k["tuer"], k["entitaet"]) if n]
+        return {
+            "lage": self._zuletzt,
+            "name": next((n for n in namen if "tür" in n.lower() or "door" in n.lower()), "Tür"),
+        }
+
+    def _merke(self, zustand: str | None) -> None:
+        if zustand not in _DREHT:
+            self._zuletzt = _ANZEIGE.get(zustand or "", "unklar")
+
     @callback
     def _zustand(self, event: Event[Any]) -> None:
-        if neu := event.data["new_state"]:
-            self._neu(event.data["entity_id"], neu.state)
+        n, neu = event.data["entity_id"], event.data["new_state"]
+        if neu:
+            self._neu(n, neu.state)
+        if n == self._a.einstellungen["schloss"]["entitaet"]:
+            self._merke(neu.state if neu else None)
+            # Erst nach dem Schalten, sonst sieht das Display kurz den alten Alarm
+            self._a.schloss_bewegt()
 
     def _neu(self, entitaet: str, zustand: str) -> None:
         if not self._logik:
