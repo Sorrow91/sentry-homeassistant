@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  public:
   workflow_dispatch:
 
 permissions:
@@ -11,6 +12,8 @@ permissions:
 
 jobs:
   hacs:
+    # HACS prüft nur öffentliche Repositorys
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     steps:
       - uses: hacs/action@main
