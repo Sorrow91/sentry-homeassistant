@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
@@ -61,6 +62,12 @@ def herkunft(hass: HomeAssistant, entitaet: str) -> dict[str, Any]:
 
 def _tuer(voll: str) -> bool:
     return "tür" in voll.lower() or "door" in voll.lower()
+
+
+def alphabet(name: str) -> str:
+    """Zum Sortieren: Groß und klein zählen gleich, Umlaute wie ihr Grundbuchstabe."""
+    zerlegt = unicodedata.normalize("NFKD", name.casefold())
+    return "".join(z for z in zerlegt if not unicodedata.combining(z))
 
 
 def _worte(t: str) -> list[str]:

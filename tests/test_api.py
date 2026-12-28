@@ -375,6 +375,19 @@ def test_kein_wort_steht_doppelt(raum, geraet, soll):
     assert names.seitenname({"name": geraet, "bereich": raum}) == soll
 
 
+async def test_sensoren_stehen_nach_alphabet(h, ws):
+    namen = ["Wohnzimmer Fenster", "Übergang Fenster", "Küche Fenster", "Kuchenecke Fenster", "arbeitszimmer Fenster", "Zimmer Fenster"]
+    ids = [_sensor(h, str(nr), name, raum="", art="window")[0] for nr, name in enumerate(namen)]
+    soll = ["arbeitszimmer Fenster", "Küche Fenster", "Kuchenecke Fenster", "Übergang Fenster", "Wohnzimmer Fenster", "Zimmer Fenster"]
+    assert [x["name"] for x in (await ws("daten"))["auswahl"]["sensoren"] if x["id"] in ids] == soll
+    for n in ids:
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    d = await ws("daten")
+    assert [d["sensoren"][n]["name"] for n in d["einstellungen"]["sensoren"] if n in ids] == soll
+    # Die gespeicherte Reihenfolge bleibt, wie sie ist
+    assert [n for n in h.a.einstellungen["sensoren"] if n in ids] == ids
+
+
 async def test_gleiche_geraetenamen_mit_hersteller(h, ws):
     a, _ = _sensor(h, "1", "Bad Melder", raum="Bad", art="motion", manufacturer="Firma")
     b, _ = _sensor(h, "2", "Bad Melder", raum="Bad", art="motion", manufacturer="Andere")

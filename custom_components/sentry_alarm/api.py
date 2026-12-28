@@ -60,7 +60,7 @@ def auswahl_sensoren(a: Anlage) -> list[dict[str, str]]:
         and not z.entity_id.startswith("binary_sensor.sentry_")
         and (art := _art(z))
     ]
-    return sorted(gefunden, key=lambda x: x["name"].lower())
+    return sorted(gefunden, key=lambda x: names.alphabet(x["name"]))
 
 
 async def async_sensoren_neu(a: Anlage, ids: list[str], modus: str | None = None) -> None:
@@ -86,7 +86,7 @@ def _eindeutig(hass: HomeAssistant, liste: list[dict[str, str]]) -> list[dict[st
         x | {"name": f"{x['name']} ({x['id']})" if mit_raum[x["id"]] in immer_noch else mit_raum[x["id"]]}
         for x in liste
     ]
-    return sorted(fertig, key=lambda x: x["name"].lower())
+    return sorted(fertig, key=lambda x: names.alphabet(x["name"]))
 
 
 @callback
@@ -118,7 +118,7 @@ def _auswahl(a: Anlage) -> dict[str, Any]:
         "kameras": liste("camera"),
         "saugroboter": liste("vacuum"),
         "schloesser": liste("lock"),
-        "dienste": sorted(dienste, key=lambda x: x["name"].lower()),
+        "dienste": sorted(dienste, key=lambda x: names.alphabet(x["name"])),
     }
 
 
@@ -224,7 +224,7 @@ def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
             x["name"] = f"{woher[x['id']]['name']} ({x['id']})"
     for _, x in da:
         sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
-    d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: x["name"].lower())
+    d["auswahl"]["sensoren"] = sorted((x for _, x in vor), key=lambda x: names.alphabet(x["name"]))
     return alle
 
 
@@ -250,7 +250,10 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
     }
-    return {**d, "herkunft": _benenne(a, d)}
+    herkunft = _benenne(a, d)
+    # Die Seiten zeigen Sensoren in der Reihenfolge der Einstellungen
+    folge = sorted(e["sensoren"], key=lambda n: names.alphabet(d["sensoren"][n]["name"]))
+    return {**d, "einstellungen": {**e, "sensoren": {n: e["sensoren"][n] for n in folge}}, "herkunft": herkunft}
 
 
 def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
