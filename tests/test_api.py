@@ -11,6 +11,7 @@ from homeassistant.helpers import area_registry as ar, device_registry as dr, en
 from test_hub import FLUR, KUECHE, h  # noqa: F401
 
 from custom_components.sentry_alarm import api, names
+from custom_components.sentry_alarm.const import FIRMWARE_MIN
 
 
 async def test_uebersicht_ohne_geheimnisse(h):
@@ -40,9 +41,19 @@ async def test_batterie_des_geraets(h, art, wert, soll):
 async def test_gekoppelte_geraete(h, monkeypatch):
     e = SimpleNamespace(title="Flur", data={"art": "geraet"})
     monkeypatch.setattr(h.hass.config_entries, "async_entries", lambda _d: [SimpleNamespace(data={}), e])
-    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": False, "version": ""}]
-    e.runtime_data = SimpleNamespace(verbunden=True, version="2.0.0")
-    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": True, "version": "2.0.0"}]
+    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": False, "version": "", "braucht": ""}]
+    e.runtime_data = SimpleNamespace(verbunden=True, version=FIRMWARE_MIN)
+    assert (await api.async_daten(h.a))["geraete"] == [
+        {"name": "Flur", "verbunden": True, "version": FIRMWARE_MIN, "braucht": ""}
+    ]
+
+
+@pytest.mark.parametrize(
+    ("version", "zu_alt"),
+    [("2.2.9", True), ("2.3.0", False), ("2.10.0", False), ("10.0.0", False), ("1.9.0", True), ("", False), ("probe", False)],
+)
+def test_firmware_zu_alt(version, zu_alt):
+    assert (api.braucht(version, "2.3.0") == "2.3.0") is zu_alt
 
 
 async def test_vorschlaege_nach_art(h):

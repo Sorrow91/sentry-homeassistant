@@ -32,9 +32,10 @@ from homeassistant.components import zeroconf
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.loader import async_get_loaded_integration
 
 from . import api, foreign
-from .const import ANLAGE, ANLAGE_NEU, HA_ZUSTAND
+from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_MIN, HA_ZUSTAND
 from .core import ALARM, AUS, GEHT, KOMMT, MODI
 
 if TYPE_CHECKING:
@@ -254,6 +255,10 @@ class Geraet:
             ],
         }
 
+    def _version(self) -> dict[str, str]:
+        """Das Gerät vergleicht selbst, ob es zu dieser Version passt."""
+        return {"version": str(async_get_loaded_integration(self.hass, DOMAIN).version), "firmware": FIRMWARE_MIN}
+
     @callback
     def sende(self, *, immer: bool = False, abgelehnt: bool = False) -> None:
         """Dem Gerät schicken, was sich geändert hat."""
@@ -263,7 +268,11 @@ class Geraet:
         if a := self.anlage:
             # Zweimal derselbe Zustand hintereinander ist trotzdem neu
             vergleich["beginn"] = a.zentrale.seit
-        for was, wert, merke in (("personen", p := self._personen(), p), ("stand", stand, vergleich)):
+        for was, wert, merke in (
+            ("version", v := self._version(), v),
+            ("personen", p := self._personen(), p),
+            ("stand", stand, vergleich),
+        ):
             if immer or (abgelehnt and was == "stand") or self._letzter.get(was) != merke:
                 self._letzter[was] = merke
                 self.hass.async_create_task(

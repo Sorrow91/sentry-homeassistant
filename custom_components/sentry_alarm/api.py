@@ -17,7 +17,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError,
 from homeassistant.helpers import entity_registry as er
 
 from . import names
-from .const import ANLAGE, DOMAIN
+from .const import ANLAGE, DOMAIN, FIRMWARE_MIN
 from .core import MODI
 from .hub import Anlage
 
@@ -168,14 +168,29 @@ def zustand(a: Anlage) -> dict[str, Any]:
 
 
 @callback
+def braucht(version: str, mindestens: str) -> str:
+    """Welche Version es mindestens sein müsste, leer wenn es passt oder die Version unbekannt ist."""
+    try:
+        zu_alt = [int(x) for x in version.split(".")] < [int(x) for x in mindestens.split(".")]
+    except ValueError:
+        return ""
+    return mindestens if zu_alt else ""
+
+
 def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
     """Gekoppelte Sentrys, auch gerade nicht erreichbare."""
     liste = []
     for e in hass.config_entries.async_entries(DOMAIN):
         if e.data.get("art") == "geraet":
             g = getattr(e, "runtime_data", None)
+            version = g.version if g else ""
             liste.append(
-                {"name": e.title, "verbunden": bool(g and g.verbunden), "version": g.version if g else ""}
+                {
+                    "name": e.title,
+                    "verbunden": bool(g and g.verbunden),
+                    "version": version,
+                    "braucht": braucht(version, FIRMWARE_MIN),
+                }
             )
     return liste
 

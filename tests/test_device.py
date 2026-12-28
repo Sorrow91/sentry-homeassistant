@@ -4,6 +4,7 @@ import base64
 import gzip
 import hashlib
 import json
+from pathlib import Path
 from types import SimpleNamespace
 
 from aioesphomeapi import HomeassistantServiceCall
@@ -12,6 +13,7 @@ import pytest
 from test_hub import FLUR, KUECHE, RAUCH, h  # noqa: F401
 
 from custom_components.sentry_alarm import button, codes, device
+from custom_components.sentry_alarm.const import FIRMWARE_MIN
 
 
 class Verbindung:
@@ -58,6 +60,14 @@ async def test_zeigt_den_stand(g) -> None:
     d = g.client.letzter("stand")
     assert (d["zustand"], d["fenster"], d["mit_offen"]) == ("disarmed", ["kueche"], True)
     assert "abwesend" in d["modi"]
+
+
+async def test_nennt_seine_version(g) -> None:
+    await ereignis(g, "daten")
+    soll = json.loads((Path(device.__file__).parent / "manifest.json").read_text())["version"]
+    # Vor dem Stand, sonst hielte das Gerät eine neue Integration kurz für zu alt
+    assert [w for w, _ in g.client.gesendet[-3:]] == ["version", "personen", "stand"]
+    assert g.client.letzter("version") == {"version": soll, "firmware": FIRMWARE_MIN}
 
 
 async def test_einschalten_und_ausschalten(g) -> None:

@@ -197,7 +197,7 @@ export class Seiten {
 
   s_geraete() {
     const l = this.d.geraete || [];
-    return ['Geräte', gruppe('', this.kameraUndSauger()) + l.map(g => gruppe(l.length > 1 ? g.name : '', [text(l.length > 1 ? 'Zustand' : g.name, g.verbunden ? 'Verbunden' : 'Nicht erreichbar'), g.version && text('Version', g.version)])).join('') +
+    return ['Geräte', gruppe('', this.kameraUndSauger()) + l.map(g => gruppe(l.length > 1 ? g.name : '', [text(l.length > 1 ? 'Zustand' : g.name, g.verbunden ? 'Verbunden' : 'Nicht erreichbar'), g.version && text('Version', g.version), g.braucht && '<div class="zeile rot">Zu alt für Sentry Alarm</div>'], g.braucht && `Sentry Alarm braucht mindestens Firmware ${g.braucht}. Der Alarm läuft weiter, einzelne Einstellungen können fehlen. Aktualisiert wird am Gerät unter „Softwareupdate“.`)).join('') +
       `<p class="fuss">${l.length ? 'Weitere Geräte' : 'Noch kein Sentry gekoppelt. Neue Geräte'} im selben WLAN findet Home Assistant selbst, unter „Einstellungen“, „Geräte &amp; Dienste“.</p>`];
   }
 

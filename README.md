@@ -2,7 +2,7 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.6.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.7.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 
@@ -27,7 +27,7 @@ Nötig ist Home Assistant ab 2026.12.
    Ohne Gerät: dort „Integration hinzufügen“ und „Sentry Alarm“ wählen. Ein Gerät lässt sich später dazunehmen.
 3. In der Seitenleiste unter „Sentry“ steht alles Weitere. Kameras und Saugroboter kommen dort unter „Geräte“ dazu.
 
-Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten.
+Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten. Ob es eine neue Version gibt und ob sie zur Firmware passt, zeigt Sentry auf seiner Einstellungsseite unter „Softwareupdate“.
 
 ## Codes schützen
 

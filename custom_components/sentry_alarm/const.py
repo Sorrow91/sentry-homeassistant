@@ -18,3 +18,6 @@ HA_ZUSTAND = {
     "urlaub": AlarmControlPanelState.ARMED_VACATION,
 }
 MODUS_NAME = {"abwesend": "Abwesend", "zuhause": "Zuhause", "nacht": "Nacht", "urlaub": "Urlaub"}
+
+# Mit älterer Firmware läuft der Alarm, auf der Einstellungsseite des Geräts können aber Seiten fehlen
+FIRMWARE_MIN = "2.3.0"
