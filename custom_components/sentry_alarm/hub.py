@@ -200,11 +200,12 @@ class Anlage:
         self.nur_ausgeschaltet()
         code = daten.pop("code", None)
         alt = next((p for p in self.buch["personen"] if p["id"] == daten.get("id")), None)
+        if alt is None and "id" in daten:
+            # Inzwischen auf einem anderen Handy gelöscht
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig")
         if alt is None and not code:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="code_fehlt")
         neu = {"id": uuid.uuid4().hex[:8], "an": True, "bis": None, **(alt or {}), **daten}
-        if alt is None:
-            neu["id"] = uuid.uuid4().hex[:8]
         if code:
             if not codes.gueltig(code):
                 raise ServiceValidationError(
@@ -305,6 +306,9 @@ class Anlage:
     async def _async_wer(self, code: str | None, wofuer: str) -> str | None:
         if not code and not self.code_noetig(wofuer):
             return None
+        if not code:
+            # Niemand hat geraten, das zählt nicht für die Sperre
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="code_fehlt")
         antwort = await self._async_pruefe(code)
         if antwort.person:
             return antwort.person["name"]

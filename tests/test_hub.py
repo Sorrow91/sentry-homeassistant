@@ -261,3 +261,22 @@ async def test_rauch_waehrend_des_alarms_ist_nach_dem_ausschalten_still(h):
     assert h.hass.states.get("siren.s").state == "on"
     await h.tu("alarm_disarm")
     assert h.hass.states.get("siren.s").state == "off"
+
+
+async def test_ohne_code_ist_kein_fehlversuch(h):
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.tu("alarm_arm_away")
+    for _ in range(5):
+        with pytest.raises(ServiceValidationError) as e:
+            await h.tu("alarm_disarm")
+        assert e.value.translation_key == "code_fehlt"
+    await h.tu("alarm_disarm", code="1234")
+    assert h.z() == "disarmed"
+
+
+async def test_geloeschte_person_bekommt_keinen_code_mehr(h):
+    p = await h.a.async_person({"name": "Anna", "code": "1234"})
+    await h.a.async_person_weg(p["id"])
+    with pytest.raises(ServiceValidationError):
+        await h.a.async_person({"id": p["id"], "code": "5678"})
+    assert h.a.buch["personen"] == []
