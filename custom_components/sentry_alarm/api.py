@@ -12,7 +12,7 @@ import voluptuous as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
 
@@ -20,6 +20,7 @@ from . import names
 from .const import ANLAGE, DOMAIN, FIRMWARE_MIN
 from .core import MODI
 from .hub import Anlage
+from .smoke import ist_melder
 
 _ART = {
     "window": "fenster",
@@ -42,9 +43,11 @@ _ART = {
 _GRUPPE = {"sonstige": "fenster", "wasser": "rauch", "gas": "rauch"}
 
 
-def _klasse(hass: HomeAssistant, entitaet: str) -> str | None:
-    z = hass.states.get(entitaet)
-    return z.attributes.get("device_class") if z else None
+def _art(z: State | None) -> str | None:
+    """Welche Art von Sensor das ist, None ohne passende."""
+    if ist_melder(z):
+        return "rauch"
+    return _ART.get(z.attributes.get("device_class") or "") if z else None
 
 
 @callback
@@ -52,10 +55,10 @@ def auswahl_sensoren(a: Anlage) -> list[dict[str, str]]:
     """Sensoren, die sich eignen und noch nicht dabei sind."""
     gefunden = [
         {"id": z.entity_id, "name": names.name(a.hass, z.entity_id), "art": art}
-        for z in a.hass.states.async_all("binary_sensor")
+        for z in a.hass.states.async_all(("binary_sensor", "event"))
         if z.entity_id not in a.einstellungen["sensoren"]
         and not z.entity_id.startswith("binary_sensor.sentry_")
-        and (art := _ART.get(z.attributes.get("device_class") or ""))
+        and (art := _art(z))
     ]
     return sorted(gefunden, key=lambda x: x["name"].lower())
 
@@ -146,7 +149,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "umgangen": namen(z.umgangen),
         "gefahren": [
             {"name": names.name(a.hass, n), "art": a.einstellungen["sensoren"][n]["art"]}
-            for n in z.gefahren
+            for n in a.rauchmelder.gefahren()
             if n in a.einstellungen["sensoren"]
         ],
         "fenster": mit(("fenster", "sonstige"), "offen"),
@@ -251,7 +254,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
 
 
 def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
-    art = _ART.get(_klasse(a.hass, entitaet) or "", "sonstige")
+    art = _art(a.hass.states.get(entitaet)) or "sonstige"
     return {
         "art": art,
         "modi": ["abwesend", "urlaub"] if art == "bewegung" else list(MODI),

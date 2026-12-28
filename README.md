@@ -2,13 +2,14 @@
 
 Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
 
-**Stand:** Version 1.8.2, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+**Stand:** Version 1.9.0, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
 
 ## Was sie kann
 
 - Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren. Geräte lassen sich direkt im Modus hinzufügen, die Liste der Sensoren zeigt bei jedem seine Modi
 - Hersteller, Modell, Version und Adresse bei jedem Sensor, jeder Kamera und jedem Saugroboter, soweit Home Assistant sie kennt
 - Fenster, Türen, Bewegung, Rauch, Wasser, Gas und Manipulation überwachen. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
+- Bei Bosch Smart Home auch die einzelnen Rauchmelder aufnehmen. Dann steht bei Rauch der Raum da, das Hauptsystem gehört weiter dazu
 - Meldet ein Bewegungsmelder, ist das ein Hinweis, bei zweien ein Alarm, auf Wunsch schon beim ersten. Melder lassen sich zusammenfassen, dann zählen sie als einer. Pause, solange der Saugroboter fährt
 - Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken. Antippen öffnet das Bild, die letzten 30 bleiben gespeichert
 - Live-Bild der Kameras als Vorschau, erst nach dem Antippen

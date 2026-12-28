@@ -73,10 +73,18 @@ class Mitteilungen:
         if art == "alarm" or art == "weiterer_ausloeser":
             return [("Alarm", self._grund(d["ausloeser"]), "alarm", True)]
         if art == "gefahr":
-            return [(GEFAHR[d["art"]][0], self._name(d["sensor"]), d["sensor"], True)]
+            haupt = self._a.rauchmelder.gruppe(d["sensor"])
+            einzelne = self._a.rauchmelder.einzelne(haupt) if haupt else []
+            if einzelne and d["sensor"] == haupt:
+                return []
+            text = ", ".join(dict.fromkeys(self._name(n) for n in einzelne or [d["sensor"]]))
+            return [(GEFAHR[d["art"]][0], text, haupt or d["sensor"], True)]
         if art == "entwarnung":
+            haupt = self._a.rauchmelder.gruppe(d["sensor"])
+            if haupt and any(self._a.rauchmelder.gruppe(n) == haupt for n in self._a.zentrale.gefahren):
+                return []
             text = GEFAHR.get(d["art"] or "", ("", "Entwarnung"))[1]
-            return [(text, self._name(d["sensor"]), d["sensor"], False)]
+            return [(text, self._name(d["sensor"]), haupt or d["sensor"], False)]
         if art == "eingeschaltet":
             aus = []
             if will["eingeschaltet"]:

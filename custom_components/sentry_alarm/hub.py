@@ -30,6 +30,7 @@ from .door import Tuerschloss
 from .messages import Mitteilungen
 from .outputs import Ausgaben
 from .settings import SCHEMA, aendere
+from .smoke import Rauchmelder, ist_melder
 from .watch import Waechter
 
 _LOGGER = logging.getLogger(__name__)
@@ -75,6 +76,7 @@ class Anlage:
         self.mitteilungen = Mitteilungen(self)
         self.ausgaben = Ausgaben(self)
         self.waechter = Waechter(self)
+        self.rauchmelder = Rauchmelder(self)
         self.schloss = Tuerschloss(self)
         self._zuhoerer: list[Callable[[], None]] = []
         self._ereignis_zuhoerer: list[Callable[[str, dict[str, Any]], None]] = []
@@ -357,16 +359,20 @@ class Anlage:
             self._sensoren_ab()
         sauger = self.einstellungen["bewegung"]["saugroboter"]
         akkus = [n for s in sauger for n in names.vom_geraet(self.hass, s, "battery", "battery_charging")]
-        alle = {*self.einstellungen["sensoren"], *sauger, *akkus}
+        alle = {*self.einstellungen["sensoren"], *sauger, *akkus, *self.rauchmelder.mit_hauptsystem()}
         self._sensoren_ab = (
             async_track_state_change_event(self.hass, alle, self._sensor_neu) if alle else None
         )
 
     def _lies_sensoren(self) -> None:
         for n in self.einstellungen["sensoren"]:
-            z = self.hass.states.get(n)
-            self.zentrale.sensor(n, lage(z.state if z else None))
+            self.zentrale.sensor(n, self.lage(n))
         self._lies_saugroboter()
+
+    def _lies_rauchmelder(self) -> None:
+        for n in self.einstellungen["sensoren"]:
+            if n.startswith("event."):
+                self.zentrale.sensor(n, self.lage(n))
 
     def _lies_saugroboter(self) -> None:
         self.zentrale.saugt(
@@ -397,21 +403,24 @@ class Anlage:
         n = event.data["entity_id"]
         if n not in self.einstellungen["sensoren"]:
             self._lies_saugroboter()
-            self._sage_bescheid()
+            self._lies_rauchmelder()
+            self._geaendert()
             return
         neu, alt = event.data["new_state"], event.data["old_state"]
-        if neu and alt and neu.state == alt.state:
+        if neu and alt and neu.state == alt.state and not ist_melder(neu):
             return
-        self.zentrale.sensor(n, lage(neu.state if neu else None))
+        self.zentrale.sensor(n, self.lage(n))
+        self._lies_rauchmelder()
         self._geaendert()
 
     def lage(self, entitaet: str) -> str:
         z = self.hass.states.get(entitaet)
-        return lage(z.state if z else None)
+        return self.rauchmelder.lage(z) if ist_melder(z) else lage(z.state if z else None)
 
     def stumm(self, entitaet: str) -> bool:
         z = self.hass.states.get(entitaet)
-        return z is None or z.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
+        # Ein Rauchmelder, der noch nie etwas gemeldet hat, steht auf „unknown“
+        return z is None or z.state == STATE_UNAVAILABLE or (z.state == STATE_UNKNOWN and not ist_melder(z))
 
     # ---- Nach jeder Änderung
 
