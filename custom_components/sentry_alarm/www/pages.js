@@ -378,17 +378,17 @@ export class Seiten {
       gruppe('', [
         wahl('Schloss', k.entitaet, mit(a.schloesser, 'Keins'), p + 'entitaet"'),
         k.entitaet && wahl('Türkontakt', k.tuer, mit(a.kontakte, 'Keiner'), p + 'tuer"'),
-      ], a.schloesser.length ? '' : 'Kein Türschloss in Home Assistant gefunden.') +
+      ], !a.schloesser.length ? 'Kein Türschloss in Home Assistant gefunden.' : nuki && k.entitaet && !k.tuer ? 'Mit Türkontakt kann der Alarm auch beim Gehen angehen und nach Auto Unlock wieder an.' : '') +
       (!k.entitaet ? '' :
         gruppe('Ausschalten', [
           schalter('Beim Aufschließen', k.aus, p + 'aus"'),
-          nuki && k.aus && schalter('Ohne Türöffnen wieder an', k.zurueck, p + 'zurueck"'),
-        ], nuki ? 'Gilt für Fingerabdruck, Code, App und Auto Unlock. Öffnet nach Auto Unlock 3 Minuten niemand die Tür, geht der Alarm wieder an.' : 'Dieses Schloss meldet nicht, wer aufschließt. Auch Aufschließen von innen schaltet aus.') +
+          nuki && k.aus && k.tuer && schalter('Ohne Türöffnen wieder an', k.zurueck, p + 'zurueck"'),
+        ], nuki ? 'Gilt für Fingerabdruck, Code, App und Auto Unlock.' + (k.tuer && k.aus ? ' Öffnet nach Auto Unlock 3 Minuten niemand die Tür, geht der Alarm wieder an.' : '') : 'Dieses Schloss meldet nicht, wer aufschließt. Auch Aufschließen von innen schaltet aus.') +
         (nuki && k.aus ? gruppe('Von innen aufschließen', [
           schalter('Schaltet „Nacht“ aus', k.hand_aus, p + 'hand_aus"'),
           k.hand_aus && zeit('Von', k.hand_von, 'hand_von'), k.hand_aus && zeit('Bis', k.hand_bis, 'hand_bis'),
         ], 'Außerhalb dieser Zeit und in anderen Modi kommt nur eine Mitteilung.') : '') +
-        (nuki ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(MODI)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
+        (nuki && k.tuer ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(MODI)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
         gruppe('Am Abend', [
           schalter('„Nacht“ nach dem Abschließen', k.nacht, p + 'nacht"'),
           k.nacht && zeit('Von', k.nacht_von, 'nacht_von'), k.nacht && zeit('Bis', k.nacht_bis, 'nacht_bis'),

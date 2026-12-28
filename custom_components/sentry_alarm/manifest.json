@@ -23,7 +23,7 @@
   "requirements": [
     "aioesphomeapi>=46.0.0"
   ],
-  "version": "1.9.2",
+  "version": "1.9.3",
   "zeroconf": [
     "_sentry._tcp.local."
   ]
