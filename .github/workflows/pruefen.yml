@@ -24,3 +24,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: home-assistant/actions/hassfest@master
+  release:
+    # Neue Versionsnummer im Manifest: Release anlegen, HACS zeigt sie dann als Update
+    needs: [hacs, hassfest]
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          manifest=custom_components/sentry_alarm/manifest.json
+          version=$(jq -er .version "$manifest")
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$version")" ]; then
+            echo "$version gibt es schon"
+            exit 0
+          fi
+          # Der Text kommt aus den Stichpunkten des Commits, der das Manifest geändert hat
+          git log -1 --format=%B -- "$manifest" | grep '^- ' > text.md || echo "Version $version" > text.md
+          gh release create "$version" --target "$GITHUB_SHA" --title "$version" --notes-file text.md
