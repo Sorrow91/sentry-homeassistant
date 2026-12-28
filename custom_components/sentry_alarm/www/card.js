@@ -23,6 +23,29 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-s
 .falsch{animation:f .35s}@keyframes f{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
+// Folgt dem Zustand der Alarmanlage. Läuft sie noch nicht, etwa kurz nach einem Neustart, kommt null und ein neuer Versuch
+export function folge(verbindung, nimm) {
+  let abo, warten, zu = false;
+  const los = () => {
+    clearTimeout(warten);
+    if (zu) return;
+    const jetzt = abo = verbindung.subscribeMessage(z => { if (!zu && abo === jetzt) nimm(z); }, {type: 'sentry_alarm/zustand'}, {resubscribe: false});
+    jetzt.catch(() => {
+      if (zu || abo !== jetzt) return;
+      nimm(null);
+      warten = setTimeout(los, 5000);
+    });
+  };
+  verbindung.addEventListener('ready', los);
+  los();
+  return () => {
+    zu = true;
+    clearTimeout(warten);
+    verbindung.removeEventListener('ready', los);
+    abo.then(f => f()).catch(() => {});
+  };
+}
+
 export class SentryKarte extends HTMLElement {
   constructor() {
     super();
@@ -46,25 +69,37 @@ export class SentryKarte extends HTMLElement {
   set hass(h) {
     const neu = !this._hass || this._hass.connection !== h.connection;
     this._hass = h;
-    if (neu) this.verbinde();
+    if (!neu) return;
+    this.trenne();
+    this.verbinde();
   }
   connectedCallback() { if (this._hass) this.verbinde(); }
   disconnectedCallback() {
     clearInterval(this.takt);
     clearTimeout(this.ruhe);
-    this.ab?.then(f => f()).catch(() => {});
+    this.trenne();
+  }
+
+  trenne() {
+    this.ab?.();
     this.ab = null;
   }
 
   verbinde() {
     if (!this.isConnected || this.ab) return;
-    this.ab = this._hass.connection.subscribeMessage(z => this.nimm(z), {type: 'sentry_alarm/zustand'});
-    this.ab.catch(() => { this.ab = null; this.male(); });
+    this.ab = folge(this._hass.connection, z => this.nimm(z));
     clearInterval(this.takt);
     this.takt = setInterval(() => this.male(), 1000);
   }
 
   nimm(z) {
+    if (!z) {
+      this.z = null;
+      this.seite = 'haupt';
+      this.code = this.hinweis = '';
+      this.male();
+      return;
+    }
     // Die Uhr des Geräts, auf dem die Karte läuft, kann falsch gehen
     this.versatz = Date.now() / 1000 - z.jetzt;
     // Wer beim Heimkommen schon den Code tippt, tippt weiter

@@ -59,6 +59,7 @@ class Schloss:
         self._aktion_um = 0.0
         self._knopf_um: float | None = None
         self._tuer_offen = False
+        self._tuer_klar = False  # Ein Türkontakt ist gewählt und meldet sich
         self._tuer_auf_um: float | None = None
         self._geplant: tuple[float, str] | None = None
         self._zurueck = False  # Geplant ist die Rückkehr nach Auto Unlock
@@ -72,10 +73,17 @@ class Schloss:
             return
         modus = self._geplant[1]
         self._geplant = None
+        if self._zurueck and not self._tuer_klar:
+            # Vielleicht ist jemand hereingekommen, das wäre sonst ein Fehlalarm
+            return
         if self._alarm()[0] == "aus" and not self._tuer_offen:
             self._tu("ein", modus)
 
-    def tuer(self, offen: bool) -> None:
+    def tuer(self, offen: bool | None) -> None:
+        """Neue Lage der Tür, None ist „nicht erreichbar“."""
+        self._tuer_klar = offen is not None
+        if offen is None:
+            return
         if offen and not self._tuer_offen:
             self._tuer_auf_um = self._jetzt()
             self._geplant = None
@@ -133,7 +141,7 @@ class Schloss:
                 self._tu("hinweis")
             return
         self._tu("aus")
-        if a and a[2] == 1 and self.konfig["zurueck"] and modus and zustand == "an":
+        if a and a[2] == 1 and self.konfig["zurueck"] and self._tuer_klar and modus and zustand == "an":
             self._plane(ZURUECK, modus, zurueck=True)
 
     def _abgeschlossen(self) -> None:

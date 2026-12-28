@@ -278,6 +278,31 @@ async def test_ohne_code_ist_kein_fehlversuch(h):
     assert h.z() == "disarmed"
 
 
+async def test_falscher_code_ohne_not_sperrt_nicht_und_verraet_nichts(h):
+    """Der Name im Verlauf darf nicht zeigen, welcher Code stimmt. Ausschalten geht trotzdem weiter."""
+    await h.a.async_person({"name": "Anna", "code": "1234"})
+    for _ in range(5):
+        await h.tu("alarm_arm_away", code="9999")
+    await h.tu("alarm_arm_away", code="1234")
+    assert h.hass.states.get(P).attributes["changed_by"] != "Anna"
+    await h.tu("alarm_disarm", code="1234")
+    assert h.z() == "disarmed"
+
+
+@pytest.mark.parametrize("wert", ["inf", "-inf", "nan", "1e999"])
+async def test_unsinnige_batterie_verhindert_das_einschalten_nicht(h, wert):
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
+    geraet = dr.async_get(h.hass).async_get_or_create(config_entry_id=eintrag.entry_id, identifiers={("test", "k")})
+    reg = er.async_get(h.hass)
+    fenster = reg.async_get_or_create("binary_sensor", "test", "k", device_id=geraet.id)
+    akku = reg.async_get_or_create("sensor", "test", "k2", device_id=geraet.id, original_device_class="battery")
+    await h.setze(fenster.entity_id, "off")
+    await h.setze(akku.entity_id, wert)
+    await h.a.async_aendere({"sensoren": {fenster.entity_id: {"art": "fenster", "modi": ["abwesend"]}}})
+    await h.tu("alarm_arm_away")
+    assert h.z() == "armed_away"
+
+
 async def test_geloeschte_person_bekommt_keinen_code_mehr(h):
     p = await h.a.async_person({"name": "Anna", "code": "1234"})
     await h.a.async_person_weg(p["id"])

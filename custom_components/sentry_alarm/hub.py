@@ -71,6 +71,8 @@ class Anlage:
         self._konfig: dict[str, Any] = {}
         self.zentrale = Zentrale(self._konfig, time.time, self._gemeldet)
         self.pruefer = codes.Pruefer(self.buch, time.time)
+        # Zählt Codes, die niemand verlangt hat. Sie sperren sonst das Ausschalten
+        self._ungefragt = codes.Pruefer(self.buch, time.time)
         self._pruefung = asyncio.Lock()
         self._offen: dict[str, tuple[float, str]] = {}
         self.mitteilungen = Mitteilungen(self)
@@ -92,10 +94,12 @@ class Anlage:
             self.einstellungen = SCHEMA(gespeichert["einstellungen"])
             self.buch = gespeichert["buch"]
         self.pruefer = codes.Pruefer(self.buch, time.time)
+        self._ungefragt = codes.Pruefer(self.buch, time.time)
         self._baue_konfig()
         if stand := await self._stand.async_load():
             self.zentrale.laden(stand.get("zentrale", {}))
             self.pruefer.laden(stand.get("codes", {}))
+            self._ungefragt.laden(stand.get("ungefragt", {}))
             self.ausgaben.laden(stand.get("ausgaben", {}))
             self.waechter.laden(stand.get("waechter", {}))
             self.mitteilungen.laden(stand.get("mitteilungen", {}))
@@ -285,11 +289,13 @@ class Anlage:
             self._abgelehnt(antwort)
         self.oeffne(anmeldung, antwort.person["id"])
 
-    async def _async_pruefe(self, code: str | None, *, unbegrenzt: bool = False) -> codes.Antwort:
+    async def _async_pruefe(
+        self, code: str | None, *, unbegrenzt: bool = False, pruefer: codes.Pruefer | None = None
+    ) -> codes.Antwort:
         # Nacheinander, sonst rutschen viele gleichzeitige Versuche an der Sperre vorbei
         async with self._pruefung:
             antwort = await self.hass.async_add_executor_job(
-                partial(self.pruefer.pruefe, code, unbegrenzt=unbegrenzt)
+                partial((pruefer or self.pruefer).pruefe, code, unbegrenzt=unbegrenzt)
             )
         self._sichere_stand()
         return antwort
@@ -306,17 +312,16 @@ class Anlage:
         raise ServiceValidationError(translation_domain=DOMAIN, translation_key="falscher_code")
 
     async def _async_wer(self, code: str | None, wofuer: str) -> str | None:
-        if not code and not self.code_noetig(wofuer):
-            return None
+        if not self.code_noetig(wofuer):
+            # Manche Karten schicken immer etwas mit
+            antwort = await self._async_pruefe(code, pruefer=self._ungefragt) if code else None
+            return antwort.person["name"] if antwort and antwort.person else None
         if not code:
             # Niemand hat geraten, das zählt nicht für die Sperre
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="code_fehlt")
         antwort = await self._async_pruefe(code)
         if antwort.person:
             return antwort.person["name"]
-        if not self.code_noetig(wofuer):
-            # Manche Karten schicken immer etwas mit
-            return None
         self._abgelehnt(antwort)
 
     # ---- Befehle
@@ -476,6 +481,7 @@ class Anlage:
         return {
             "zentrale": self.zentrale.stand(),
             "codes": self.pruefer.stand(),
+            "ungefragt": self._ungefragt.stand(),
             "ausgaben": self.ausgaben.stand(),
             "waechter": self.waechter.stand(),
             "mitteilungen": self.mitteilungen.stand(),

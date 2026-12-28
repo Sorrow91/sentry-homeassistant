@@ -7,14 +7,15 @@ HAND, KNOPF, APP = 1, 2, 0
 
 
 class Tuer:
-    def __init__(self, nuki=True, uhr="22:00", alarm=("aus", None), schloss="zu", **anders):
+    def __init__(self, nuki=True, uhr="22:00", alarm=("aus", None), schloss="zu", tuer=False, **anders):
         self.t, self.uhr, self.alarm, self.getan = 1000.0, uhr, alarm, []
         self.konfig = {
             "aus": True, "gehen": "abwesend", "nacht": True, "nacht_von": "21:00", "nacht_bis": "06:00",
             "hand_aus": True, "hand_von": "05:00", "hand_bis": "21:00", "zurueck": True, **anders,
         }
         self.s = lock.Schloss(self.konfig, nuki, lambda: self.t, self._minuten, lambda: self.alarm, self._tu)
-        self.s.tuer(False)
+        if tuer is not None:
+            self.s.tuer(tuer)
         self.s.schloss(schloss)
 
     def _minuten(self):
@@ -194,6 +195,43 @@ def test_auto_unlock_mit_tueroeffnen_bleibt_aus():
     t.s.tuer(True)
     t.warte(400)
     assert t.getan == [("aus", None)]
+
+
+def test_ohne_tuerkontakt_schaltet_auto_unlock_nicht_wieder_ein():
+    t = Tuer(tuer=None, alarm=("an", "abwesend"), uhr="12:00")
+    t.s.aktion(1, 0, 1)
+    t.s.schloss("auf")
+    t.warte(400)
+    assert t.getan == [("aus", None)]
+
+
+def test_tuerkontakt_nicht_erreichbar_schaltet_nicht_wieder_ein():
+    t = Tuer(alarm=("an", "abwesend"), uhr="12:00")
+    t.s.aktion(1, 0, 1)
+    t.s.schloss("auf")
+    t.warte(60)
+    t.s.tuer(None)
+    t.warte(400)
+    assert t.getan == [("aus", None)]
+
+
+def test_tuerkontakt_kurz_weg_schaltet_trotzdem_wieder_ein():
+    t = Tuer(alarm=("an", "abwesend"), uhr="12:00")
+    t.s.aktion(1, 0, 1)
+    t.s.schloss("auf")
+    t.s.tuer(None)
+    t.warte(60)
+    t.s.tuer(False)
+    t.warte(120)
+    assert t.getan == [("aus", None), ("ein", "abwesend")]
+
+
+def test_ohne_tuerkontakt_schaltet_abends_weiter_ein():
+    t = Tuer(tuer=None, schloss="auf")
+    t.s.aktion(2, HAND)
+    t.s.schloss("zu")
+    t.warte(60)
+    assert t.getan == [("ein", "nacht")]
 
 
 def test_start_von_home_assistant_schaltet_nichts():

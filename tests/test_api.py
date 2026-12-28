@@ -130,6 +130,33 @@ async def test_karte_folgt_dem_zustand(h):
     assert [m["event"]["zustand"] for m in v.raus if m] == ["aus", "an"]
 
 
+async def test_karte_folgt_auch_nach_dem_neuladen(h):
+    v = Verbindung(True)
+    api._ws_zustand(h.hass, v, {"id": 1})
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
+    await h.hass.config_entries.async_unload(eintrag.entry_id)
+    await h.fertig()
+    assert v.raus[-1]["event"] is None  # Ohne Alarmanlage steht dort „Offline“
+    await h.hass.config_entries.async_setup(eintrag.entry_id)
+    await h.fertig()
+    assert v.raus[-1]["event"]["zustand"] == "aus"
+    await h.tu("alarm_arm_away")
+    assert v.raus[-1]["event"]["zustand"] == "an"
+    vorher = len(v.raus)
+    v.subscriptions[1]()
+    await h.tu("alarm_disarm")
+    await h.hass.config_entries.async_reload(eintrag.entry_id)
+    await h.fertig()
+    assert len(v.raus) == vorher
+
+
+@pytest.mark.parametrize("bis", ["nan", "inf", float("nan"), float("inf"), -1, 1e20])
+async def test_unsinniges_ablaufdatum_wird_abgelehnt(h, bis):
+    with pytest.raises(ServiceValidationError):
+        await api.async_befehl(h.a, "person", {"name": "Anna", "code": "1234", "bis": bis})
+    assert h.a.buch["personen"] == []
+
+
 async def test_karte_ohne_rechte_bekommt_nichts(h):
     from homeassistant.exceptions import Unauthorized
     with pytest.raises(Unauthorized):

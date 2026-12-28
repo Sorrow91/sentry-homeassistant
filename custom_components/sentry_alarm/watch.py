@@ -45,7 +45,7 @@ class Waechter:
             if n.domain == "sensor":
                 try:
                     return round(float(z.state))
-                except ValueError:
+                except (ValueError, OverflowError):
                     continue
             if n.domain == "binary_sensor" and z.state in ("on", "off"):
                 warnung = z.state == "on"

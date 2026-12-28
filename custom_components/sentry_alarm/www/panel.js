@@ -3,7 +3,7 @@
 const FASSUNG = new URL(import.meta.url).search;
 const {Seiten} = await import('./pages.js' + FASSUNG);
 const {Live} = await import('./live.js' + FASSUNG);
-await import('./card.js' + FASSUNG);
+const {folge} = await import('./card.js' + FASSUNG);
 
 const STIL = String.raw`*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 :host{color-scheme:light;--grund:#f2f2f7;--karte:#fff;--text:#111113;--leise:#66666e;--linie:rgba(60,60,67,.16);--feld:rgba(118,118,128,.14);--voll:#1c1c1e;--aufvoll:#fff;--blau:#0066d6;--rot:#d70015;--rund:14px;display:block;min-height:100vh;color:var(--text);background:var(--grund);font:400 17px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif}
@@ -220,12 +220,11 @@ class SentryPanel extends HTMLElement {
     for (const k of ['narrow', 'route', 'hass']) if (Object.hasOwn(this, k)) { const w = this[k]; delete this[k]; this[k] = w; }
     if (this._hass) this.lausche();
   }
-  disconnectedCallback() { document.removeEventListener('visibilitychange', this.versteckt); this.seiten.beende(); this.ab?.then(f => f()).catch(() => {}); this.ab = null; }
+  disconnectedCallback() { document.removeEventListener('visibilitychange', this.versteckt); this.seiten.beende(); this.ab?.(); this.ab = null; }
 
   lausche() {
     if (this.ab || !this.isConnected) return;
-    this.ab = this._hass.connection.subscribeMessage(() => { this.lade(); if (this.beimBild()) this.ladeBilder(); }, {type: 'sentry_alarm/zustand'});
-    this.ab.catch(() => { this.ab = null; });
+    this.ab = folge(this._hass.connection, z => { if (!z) return; this.lade(); if (this.beimBild()) this.ladeBilder(); });
   }
 
   async lade() {

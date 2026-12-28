@@ -152,8 +152,8 @@ class Tuerschloss:
         if entitaet == self._a.einstellungen["schloss"]["entitaet"]:
             if l := _LAGE.get(zustand):
                 self._logik.schloss(l)
-        elif zustand in ("on", "off"):
-            self._logik.tuer(zustand == "on")
+        else:
+            self._logik.tuer({"on": True, "off": False}.get(zustand))
         self._stelle_wecker()
 
     @callback

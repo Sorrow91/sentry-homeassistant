@@ -12,12 +12,13 @@ import voluptuous as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import names
-from .const import ANLAGE, DOMAIN, FIRMWARE_MIN
+from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_MIN
 from .core import MODI
 from .hub import Anlage
 from .smoke import ist_melder
@@ -272,7 +273,8 @@ _PERSON = vol.Schema(
         vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
         vol.Optional("code"): vol.Any(None, str),
         vol.Optional("an"): bool,
-        vol.Optional("bis"): vol.Any(None, vol.Coerce(float)),
+        # Höchstens Ende 9999, mehr kennt kein Kalender
+        vol.Optional("bis"): vol.Any(None, vol.All(vol.Coerce(float), vol.Range(min=0, max=253402300799))),
     }
 )
 
@@ -412,20 +414,42 @@ async def _ws_schalten(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]
 @callback
 def _ws_zustand(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) -> None:
     """Für die Karte: jetzt und bei jeder Änderung."""
-    a = _anlage(hass)
+    _anlage(hass)
     _darf(hass, verbindung, POLICY_READ)
-    letzter: dict[str, Any] = {}
+    letzter: dict[str, Any] | None = {}
+    ab: CALLBACK_TYPE | None = None
 
     @callback
     def sende() -> None:
         nonlocal letzter
-        if (neu := zustand(a)) != letzter:
+        a = hass.data.get(ANLAGE)
+        if (neu := zustand(a) if a else None) != letzter:
             letzter = neu
-            verbindung.send_message(websocket_api.event_message(msg["id"], {**neu, "jetzt": time.time()}))
+            verbindung.send_message(
+                websocket_api.event_message(msg["id"], {**neu, "jetzt": time.time()} if neu else None)
+            )
 
-    verbindung.subscriptions[msg["id"]] = a.lausche(sende)
+    @callback
+    def haenge_um() -> None:
+        """Nach dem Neuladen gibt es eine neue Anlage, die alte meldet nichts mehr."""
+        nonlocal ab
+        if ab:
+            ab()
+        a = hass.data.get(ANLAGE)
+        ab = a.lausche(sende) if a else None
+        sende()
+
+    neu_ab = async_dispatcher_connect(hass, ANLAGE_NEU, haenge_um)
+
+    @callback
+    def beende() -> None:
+        neu_ab()
+        if ab:
+            ab()
+
+    verbindung.subscriptions[msg["id"]] = beende
     verbindung.send_result(msg["id"])
-    sende()
+    haenge_um()
 
 
 @callback

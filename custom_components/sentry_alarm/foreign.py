@@ -34,7 +34,7 @@ def beobachte(hass: HomeAssistant, wahl: dict[str, Any], f: Callable[[], None]) 
 def _ganz(wert: Any) -> int:
     try:
         return max(0, round(float(wert)))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return 0
 
 
