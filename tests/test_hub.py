@@ -6,6 +6,7 @@ import pytest
 from conftest import starte
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 P = "alarm_control_panel.sentry_alarm"
 KUECHE, TUER, RAUCH, FLUR = (f"binary_sensor.{n}" for n in ("kueche", "tuer", "rauch", "flur"))
@@ -280,3 +281,22 @@ async def test_geloeschte_person_bekommt_keinen_code_mehr(h):
     with pytest.raises(ServiceValidationError):
         await h.a.async_person({"id": p["id"], "code": "5678"})
     assert h.a.buch["personen"] == []
+
+
+async def test_ohne_mqtt_laeuft_die_anlage_trotzdem(h):
+    eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
+    nuki = dr.async_get(h.hass).async_get_or_create(
+        config_entry_id=eintrag.entry_id, identifiers={("mqtt", "nuki_1A2B3C4D")}, manufacturer="Nuki"
+    )
+    schloss = er.async_get(h.hass).async_get_or_create("lock", "mqtt", "x", device_id=nuki.id)
+    await h.a.async_aendere({"schloss": {"entitaet": schloss.entity_id}})
+    assert h.a.schloss.nuki_kennung(schloss.entity_id) == "1A2B3C4D"
+    await h.tu("alarm_arm_away")
+    await h.setze(TUER, "on")
+    assert h.z() == "pending"
+    # Der Countdown läuft über den Neustart weiter
+    await h.hass.config_entries.async_unload(eintrag.entry_id)
+    await h.los()
+    await asyncio.sleep(1.3)
+    await h.fertig()
+    assert h.z() == "triggered"

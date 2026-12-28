@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import CALLBACK_TYPE, Event, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
@@ -14,6 +16,8 @@ from .lock import Schloss, lies_nuki
 
 if TYPE_CHECKING:
     from .hub import Anlage
+
+_LOGGER = logging.getLogger(__name__)
 
 _LAGE = {"locked": "zu", "unlocked": "auf", "open": "auf"}
 
@@ -72,9 +76,13 @@ class Tuerschloss:
         if kennung:
             from homeassistant.components import mqtt  # noqa: PLC0415
 
-            self._ab.append(
-                await mqtt.async_subscribe(hass, f"nuki/{kennung}/lockActionEvent", self._nachricht)
-            )
+            try:
+                self._ab.append(
+                    await mqtt.async_subscribe(hass, f"nuki/{kennung}/lockActionEvent", self._nachricht)
+                )
+            except HomeAssistantError:
+                # Ohne das Schloss muss die Alarmanlage trotzdem laufen
+                _LOGGER.warning("MQTT ist aus, das Türschloss schaltet den Alarm nicht")
 
     @callback
     def _zustand(self, event: Event[Any]) -> None:
