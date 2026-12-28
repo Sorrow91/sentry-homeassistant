@@ -1,12 +1,15 @@
 """Die Anlage in einem echten Home Assistant."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from conftest import starte
+from homeassistant.config_entries import SIGNAL_CONFIG_ENTRY_CHANGED, ConfigEntryChange, ConfigEntryState
 from homeassistant.core import SupportsResponse
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 P = "alarm_control_panel.sentry_alarm"
 KUECHE, TUER, RAUCH, FLUR = (f"binary_sensor.{n}" for n in ("kueche", "tuer", "rauch", "flur"))
@@ -283,13 +286,75 @@ async def test_geloeschte_person_bekommt_keinen_code_mehr(h):
     assert h.a.buch["personen"] == []
 
 
-async def test_ohne_mqtt_laeuft_die_anlage_trotzdem(h):
+async def _nuki(h):
     eintrag = h.hass.config_entries.async_entries("sentry_alarm")[0]
     nuki = dr.async_get(h.hass).async_get_or_create(
         config_entry_id=eintrag.entry_id, identifiers={("mqtt", "nuki_1A2B3C4D")}, manufacturer="Nuki"
     )
     schloss = er.async_get(h.hass).async_get_or_create("lock", "mqtt", "x", device_id=nuki.id)
     await h.a.async_aendere({"schloss": {"entitaet": schloss.entity_id}})
+    return eintrag, schloss
+
+
+async def test_schloss_verbindet_sich_sobald_mqtt_laeuft(h, monkeypatch):
+    from homeassistant.components import mqtt
+
+    laeuft, themen, ab = False, [], []
+
+    async def abo(_hass, thema, _ruf, *_):
+        if not laeuft:
+            raise HomeAssistantError("aus")
+        themen.append(thema)
+        return lambda: ab.append(thema)
+
+    monkeypatch.setattr(mqtt, "async_subscribe", abo)
+    await _nuki(h)
+
+    async def melde(domain, state):
+        async_dispatcher_send(
+            h.hass,
+            SIGNAL_CONFIG_ENTRY_CHANGED,
+            ConfigEntryChange.UPDATED,
+            SimpleNamespace(domain=domain, state=state),
+        )
+        await h.hass.async_block_till_done()
+
+    await melde("mqtt", ConfigEntryState.LOADED)  # Klappt noch nicht, wartet weiter
+    laeuft = True
+    await melde("mqtt", ConfigEntryState.SETUP_IN_PROGRESS)
+    await melde("anderes", ConfigEntryState.LOADED)
+    assert themen == []
+    await melde("mqtt", ConfigEntryState.LOADED)
+    await melde("mqtt", ConfigEntryState.LOADED)
+    assert themen == ["nuki/1A2B3C4D/lockActionEvent"]  # Nur einmal, sonst schaltet jede Bedienung doppelt
+    h.a.schloss.stop()
+    assert ab == themen
+
+
+async def test_abgewaehltes_schloss_verbindet_sich_nicht_mehr(h, monkeypatch):
+    from homeassistant.components import mqtt
+
+    themen = []
+
+    async def abo(_hass, thema, _ruf, *_):
+        themen.append(thema)
+        raise HomeAssistantError("aus")
+
+    monkeypatch.setattr(mqtt, "async_subscribe", abo)
+    await _nuki(h)
+    await h.a.async_aendere({"schloss": {"entitaet": None}})
+    async_dispatcher_send(
+        h.hass,
+        SIGNAL_CONFIG_ENTRY_CHANGED,
+        ConfigEntryChange.UPDATED,
+        SimpleNamespace(domain="mqtt", state=ConfigEntryState.LOADED),
+    )
+    await h.hass.async_block_till_done()
+    assert len(themen) == 1
+
+
+async def test_ohne_mqtt_laeuft_die_anlage_trotzdem(h):
+    eintrag, schloss = await _nuki(h)
     assert h.a.schloss.nuki_kennung(schloss.entity_id) == "1A2B3C4D"
     await h.tu("alarm_arm_away")
     await h.setze(TUER, "on")

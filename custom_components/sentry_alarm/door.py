@@ -7,9 +7,16 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+    ConfigEntryState,
+)
 from homeassistant.core import CALLBACK_TYPE, Event, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from . import names
@@ -80,16 +87,39 @@ class Tuerschloss:
                 hass, [n for n in (k["entitaet"], k["tuer"]) if n], self._zustand
             )
         )
-        if kennung:
-            from homeassistant.components import mqtt  # noqa: PLC0415
+        if kennung and not await self._hoere(kennung):
+            # Ohne das Schloss muss die Alarmanlage trotzdem laufen
+            _LOGGER.warning("MQTT ist aus, das Türschloss schaltet den Alarm erst, wenn MQTT läuft")
+            self._warte(kennung)
 
-            try:
-                self._ab.append(
-                    await mqtt.async_subscribe(hass, f"nuki/{kennung}/lockActionEvent", self._nachricht)
-                )
-            except HomeAssistantError:
-                # Ohne das Schloss muss die Alarmanlage trotzdem laufen
-                _LOGGER.warning("MQTT ist aus, das Türschloss schaltet den Alarm nicht")
+    async def _hoere(self, kennung: str) -> bool:
+        """Bedienung am Nuki über MQTT mitbekommen."""
+        from homeassistant.components import mqtt  # noqa: PLC0415
+
+        try:
+            ab = await mqtt.async_subscribe(
+                self._a.hass, f"nuki/{kennung}/lockActionEvent", self._nachricht
+            )
+        except HomeAssistantError:
+            return False
+        self._ab.append(ab)
+        return True
+
+    def _warte(self, kennung: str) -> None:
+        """Verbinden, sobald MQTT läuft."""
+
+        async def versuche() -> None:
+            if warten in self._ab and await self._hoere(kennung):
+                self._ab.remove(warten)
+                warten()
+
+        @callback
+        def geaendert(_art: ConfigEntryChange, eintrag: ConfigEntry[Any]) -> None:
+            if eintrag.domain == "mqtt" and eintrag.state is ConfigEntryState.LOADED:
+                self._a.hass.async_create_task(versuche())
+
+        warten = async_dispatcher_connect(self._a.hass, SIGNAL_CONFIG_ENTRY_CHANGED, geaendert)
+        self._ab.append(warten)
 
     def anzeige(self) -> dict[str, str] | None:
         """Lage und Name für das Display. Solange das Schloss dreht, gilt die alte Lage."""
