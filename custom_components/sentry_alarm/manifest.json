@@ -5,7 +5,9 @@
     "camera",
     "mqtt"
   ],
-  "codeowners": [],
+  "codeowners": [
+    "@Sorrow91"
+  ],
   "config_flow": true,
   "dependencies": [
     "frontend",
@@ -17,6 +19,7 @@
   "documentation": "https://github.com/Sorrow91/sentry-homeassistant",
   "integration_type": "hub",
   "iot_class": "local_push",
+  "issue_tracker": "https://github.com/Sorrow91/sentry-homeassistant/issues",
   "requirements": [
     "aioesphomeapi>=46.0.0"
   ],

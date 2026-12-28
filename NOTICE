@@ -1,5 +1,6 @@
 Sentry Alarm
 Copyright (C) 2026 Sorrow91
+Lizenz: GNU General Public License, Version 3 (LICENSE)
 
 Der Ablauf der Alarmlogik (Zustände, Übergehen offener Sensoren, Verhalten bei
 Funklöchern und nach einem Neustart) orientiert sich an Alarmo.
