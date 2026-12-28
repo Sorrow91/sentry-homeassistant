@@ -67,8 +67,10 @@ export class SentryKarte extends HTMLElement {
   nimm(z) {
     // Die Uhr des Geräts, auf dem die Karte läuft, kann falsch gehen
     this.versatz = Date.now() / 1000 - z.jetzt;
-    if (this.z && this.z.zustand !== z.zustand) { this.seite = 'haupt'; this.code = ''; this.hinweis = ''; }
-    if (this.z?.zustand !== 'kommt' && z.zustand === 'kommt') {
+    // Wer beim Heimkommen schon den Code tippt, tippt weiter
+    const tippt = this.seite === 'code' && !this.ziel && z.code_aus && ['kommt', 'alarm'].includes(z.zustand);
+    if (this.z && this.z.zustand !== z.zustand && !tippt) { this.seite = 'haupt'; this.code = ''; this.hinweis = ''; }
+    if (this.z?.zustand !== 'kommt' && z.zustand === 'kommt' && !tippt) {
       // Das Ziffernfeld geht von selbst auf und schaltet dann immer aus
       this.ziel = null;
       this.seite = z.code_aus ? 'code' : 'haupt';
