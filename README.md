@@ -1,34 +1,46 @@
+<p align="center"><img src="custom_components/sentry_alarm/brand/icon@2x.png" alt="" width="110"></p>
+
 # Sentry Alarm
 
-Alarmanlage für Home Assistant. Sie läuft allein oder zusammen mit dem Anzeigegerät [Sentry](https://github.com/Sorrow91/sentry).
+Alarmanlage für Home Assistant, komplett in der Oberfläche eingerichtet. Sie läuft allein oder zusammen mit Sentry, einem selbst gebauten Anzeigegerät mit LED-Ring und rundem Display für die Wand.
 
-**Stand:** Version 1.9.1, geprüft in einem Test-Home-Assistant und mit dem simulierten Gerät.
+![Übersicht, Modi und Sensoren](images/pages.png)
 
 ## Was sie kann
 
-- Vier Modi: Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren. Geräte lassen sich direkt im Modus hinzufügen, die Liste der Sensoren zeigt bei jedem seine Modi
-- Hersteller, Modell, Version und Adresse bei jedem Sensor, jeder Kamera und jedem Saugroboter, soweit Home Assistant sie kennt
-- Fenster, Türen, Bewegung, Rauch, Wasser, Gas und Manipulation überwachen. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
-- Bei Bosch Smart Home auch die einzelnen Rauchmelder aufnehmen. Dann steht bei Rauch der Raum da, das Hauptsystem gehört weiter dazu
-- Meldet ein Bewegungsmelder, ist das ein Hinweis, bei zweien ein Alarm, auf Wunsch schon beim ersten. Melder lassen sich zusammenfassen, dann zählen sie als einer. Pause, solange der Saugroboter fährt
-- Bei Alarm Sirene und Licht einschalten und ein Kamerabild aufs Handy schicken. Antippen öffnet das Bild, die letzten 30 bleiben gespeichert
-- Live-Bild der Kameras als Vorschau, erst nach dem Antippen
-- Mitteilungen über die Home-Assistant-App, auch bei leerer Batterie oder stummem Sensor
-- Eigener Code je Person, auf Wunsch mit Ablaufdatum
-- Einstellungen und Codes in Home Assistant nur mit eigenem Code ändern
-- Mit dem Türschloss ein- und ausschalten, am Gerät zeigen, ob abgeschlossen ist
-- Runde Karte mit Ziffernfeld fürs Dashboard
+- **Vier Modi:** Abwesend, Zuhause, Nacht und Urlaub, jeder mit eigenen Zeiten und Sensoren
+- **Sensoren:** Fenster, Türen, Bewegung und Manipulation. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
+- **Weniger Fehlalarme:** Ein Bewegungsmelder ist ein Hinweis, zwei sind ein Alarm. Pause, solange der Saugroboter fährt
+- **Bei Alarm:** Sirene, Licht und ein Kamerabild aufs Handy
+- **Mitteilungen** auch bei leerer Batterie oder stummem Sensor
+- **Codes** je Person, auf Wunsch mit Ablaufdatum
+- **Türschloss:** beim Auf- und Abschließen aus- und einschalten
+- **Karte** mit Ziffernfeld fürs Dashboard
+
+![Die Karte: aus, Modus wählen, an, Code eingeben](images/card.png)
 
 ## Einbauen
 
 Nötig ist Home Assistant ab 2026.12.
 
-1. Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` in Home Assistant kopieren und Home Assistant neu starten.
-2. Mit Gerät: Home Assistant findet Sentry unter „Einstellungen“, „Geräte & Dienste“. „Hinzufügen“ antippen, am Display „Verbinden“ antippen, Sensoren auswählen.
-   Ohne Gerät: dort „Integration hinzufügen“ und „Sentry Alarm“ wählen. Ein Gerät lässt sich später dazunehmen.
-3. In der Seitenleiste unter „Sentry“ steht alles Weitere. Kameras und Saugroboter kommen dort unter „Geräte“ dazu.
+### Mit HACS
 
-Die Karte fürs Dashboard heißt „Sentry Alarm“. Für ein Update den Ordner ersetzen und neu starten. Ob es eine neue Version gibt und ob sie zur Firmware passt, zeigt Sentry auf seiner Einstellungsseite unter „Softwareupdate“.
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Sorrow91&repository=sentry-homeassistant&category=integration)
+
+1. Auf den Knopf tippen. Oder in HACS über das Menü oben rechts „Benutzerdefinierte Repositories“ öffnen, `https://github.com/Sorrow91/sentry-homeassistant` eintragen und als Typ „Integration“ wählen.
+2. „Herunterladen“ antippen und Home Assistant neu starten.
+
+Neue Versionen zeigt HACS an.
+
+### Von Hand
+
+Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` kopieren und Home Assistant neu starten. Für ein Update den Ordner ersetzen. Wer später zu HACS wechselt, lädt Sentry Alarm dort einmal herunter, die Einstellungen bleiben.
+
+## Einrichten
+
+1. Unter „Einstellungen“, „Geräte & Dienste“ auf „Integration hinzufügen“ tippen und „Sentry Alarm“ wählen. Ein Sentry-Gerät im selben WLAN findet Home Assistant dort von selbst: „Hinzufügen“ und am Display „Verbinden“ antippen.
+2. Sensoren auswählen.
+3. Alles Weitere steht in der Seitenleiste unter „Sentry“. Die Karte fürs Dashboard heißt „Sentry Alarm“.
 
 ## Codes schützen
 
@@ -46,4 +58,6 @@ Läuft Home Assistant nicht, überwacht die Alarmanlage nichts. Ein Sentry-Gerä
 
 `pytest` startet für jeden Test ein echtes Home Assistant. `www/pages.js` läuft auch auf der Einstellungsseite des Geräts, dort heißt die Kopie `alarm_pages.js`.
 
-Teile der Alarmlogik orientieren sich an Alarmo, siehe [NOTICE](NOTICE).
+## Lizenz
+
+Sentry Alarm steht unter der GPLv3, der Text liegt in [`LICENSE`](LICENSE). Teile der Alarmlogik orientieren sich an [Alarmo](https://github.com/nielsfaber/alarmo), siehe [NOTICE](NOTICE).
