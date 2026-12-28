@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [1.9.2] - 2026-12-28
+
+First release available through HACS. Requires Home Assistant 2026.12 or later.
+
+### Fixed
+
+- The alarm is re-armed after Auto Unlock only if the door contact reports closed. Without a door contact, it could previously trigger while someone was coming in.
+- An incorrect code sent when no code is required no longer blocks disarming.
+- Invalid battery readings no longer prevent arming.
+- Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
+- The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
+
+[1.9.2]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.2
