@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 from aioesphomeapi import HomeassistantServiceCall
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr
 import pytest
 from test_hub import FLUR, KUECHE, RAUCH, h  # noqa: F401
 
@@ -234,3 +235,20 @@ def test_summe_wie_am_geraet() -> None:
     for _ in range(999):
         s = hashlib.sha256(s).digest()
     assert codes.geraetesumme("1234", salz.hex()) == s.hex()
+
+
+async def test_nach_dem_update_steht_die_neue_firmware_da(g) -> None:
+    eintrag = g.h.hass.config_entries.async_entries("sentry_alarm")[0]
+    reg = dr.async_get(g.h.hass)
+    alt = reg.async_get_or_create(
+        config_entry_id=eintrag.entry_id, identifiers={("sentry_alarm", g.mac)}, sw_version="2.4.0"
+    )
+
+    async def auskunft():
+        return SimpleNamespace(project_version="2.5.0"), [], [g.dienst]
+
+    g.client.device_info_and_list_entities = auskunft
+    for was in ("states", "service_calls", "home_assistant_states"):
+        setattr(g.client, f"subscribe_{was}", lambda *_: None)
+    await g._verbunden()
+    assert reg.async_get(alt.id).sw_version == "2.5.0"

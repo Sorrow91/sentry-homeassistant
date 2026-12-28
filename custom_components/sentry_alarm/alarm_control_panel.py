@@ -75,7 +75,7 @@ class SentryAlarm(SentryEntitaet, AlarmControlPanelEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        a, z = self.anlage, self.anlage.zentrale
+        z = self.anlage.zentrale
         return {
             "arm_mode": HA_ZUSTAND[z.modus] if z.modus else None,
             "delay": z.dauer if z.zustand in (GEHT, KOMMT) else None,

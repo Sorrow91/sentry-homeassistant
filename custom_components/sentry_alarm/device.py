@@ -31,6 +31,7 @@ from yarl import URL
 from homeassistant.components import zeroconf
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.loader import async_get_loaded_integration
 
@@ -123,6 +124,7 @@ class Geraet:
             self.dienst = next((d for d in dienste if d.name == "sentry"), None)
             self.dinge = {d.key: d for d in dinge}
             self.verbunden = True
+            self._merke_version()
             for neue in self._neue_dinge:
                 neue(dinge)
             self.client.subscribe_states(self._zustand)
@@ -135,6 +137,12 @@ class Geraet:
         self._letzter = {}
         self._sage_bescheid()
         self.sende()
+
+    def _merke_version(self) -> None:
+        """Nach einem Update steht sonst bis zum nächsten Neustart die alte Firmware beim Gerät."""
+        reg = dr.async_get(self.hass)
+        if g := reg.async_get_device(identifiers={(DOMAIN, self.mac)}):
+            reg.async_update_device(g.id, sw_version=self.version or None)
 
     async def _getrennt(self, _erwartet: bool) -> None:
         self.verbunden = False
