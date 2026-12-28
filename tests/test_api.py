@@ -331,9 +331,48 @@ async def test_gleiche_namen_werden_unterscheidbar(h, ws):
     for n in (links, rechts, allein):
         await api.async_befehl(h.a, "sensor_neu", {"id": n})
     d = (await ws("daten"))["sensoren"]
-    assert [d[n]["name"] for n in (links, rechts, allein)] == ["Bad Fenster Links", "Bad Fenster Rechts", "Büro"]
+    assert [d[n]["name"] for n in (links, rechts, allein)] == ["Bad Fenster Links", "Bad Fenster Rechts", "Büro Fenster"]
     # Am runden Display bleibt der Raum
     assert names.name(h.hass, links) == "Bad"
+
+
+async def test_volle_namen_mit_raum(h, ws):
+    soll = {}
+    for nr, name, raum, art, voll in (
+        ("1", "Bad Leckagesensor", "Bad", "moisture", "Bad Leckagesensor"),
+        ("2", "Leckagesensor", "Küche", "moisture", "Küche Leckagesensor"),
+        ("3", "Haustür", "Flur", "door", "Haustür"),
+        ("4", "Balkontür", "Büro", "door", "Büro Balkontür"),
+        ("5", "Balkontür", "Bad", "door", "Bad Balkontür"),
+    ):
+        soll[_sensor(h, nr, name, raum=raum, art=art)[0]] = voll
+    neu = {x["id"]: x["name"] for x in (await ws("daten"))["auswahl"]["sensoren"]}
+    assert {n: neu[n] for n in soll} == soll
+    for n in soll:
+        await api.async_befehl(h.a, "sensor_neu", {"id": n})
+    d = await ws("daten")
+    assert {n: d["sensoren"][n]["name"] for n in soll} == soll
+    # Bei den Gerätedetails steht der Name aus Home Assistant, am runden Display der Raum
+    kueche = next(n for n, voll in soll.items() if voll == "Küche Leckagesensor")
+    assert d["herkunft"][kueche]["name"] == "Leckagesensor"
+    assert names.name(h.hass, kueche) == "Küche"
+
+
+@pytest.mark.parametrize(
+    ("raum", "geraet", "soll"),
+    [
+        ("Eingang", "Wohnzimmer Eingang Melder", "Wohnzimmer Eingang Melder"),
+        ("Eingang", "Wohnzimmer-Eingang Melder", "Wohnzimmer-Eingang Melder"),
+        ("Wohnzimmer Eingang", "Eingang Melder", "Wohnzimmer Eingang Melder"),
+        ("Wohnzimmer-Eingang", "Eingang Melder", "Wohnzimmer-Eingang Melder"),
+        ("Wohnzimmer Eingang", "Melder eingang", "Wohnzimmer Eingang Melder"),
+        ("Wohnzimmer Eingang", "Wohnzimmer-Eingang Melder", "Wohnzimmer-Eingang Melder"),
+        ("Wohnzimmer Eingang", "Wohnzimmer", "Wohnzimmer Eingang"),
+        ("", "Melder", "Melder"),
+    ],
+)
+def test_kein_wort_steht_doppelt(raum, geraet, soll):
+    assert names.seitenname({"name": geraet, "bereich": raum}) == soll
 
 
 async def test_gleiche_geraetenamen_mit_hersteller(h, ws):

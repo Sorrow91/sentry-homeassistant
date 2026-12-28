@@ -59,6 +59,28 @@ def herkunft(hass: HomeAssistant, entitaet: str) -> dict[str, Any]:
     return {k: w for k, w in alles.items() if w}
 
 
+def _tuer(voll: str) -> bool:
+    return "tür" in voll.lower() or "door" in voll.lower()
+
+
+def _worte(t: str) -> list[str]:
+    return t.lower().replace("-", " ").split()
+
+
+def mit_raum(woher: dict[str, Any]) -> str:
+    """Voller Name. Der Raum steht davor, wenn er noch nicht vorkommt, und kein Wort steht doppelt da."""
+    voll, r = woher["name"], woher.get("bereich", "")
+    raum_worte = set(_worte(r))
+    if r.lower() in voll.lower() or raum_worte <= set(_worte(voll)):
+        return voll
+    return " ".join([r, *(w for w in voll.split() if not set(_worte(w)) <= raum_worte)])
+
+
+def seitenname(woher: dict[str, Any]) -> str:
+    """Name auf den Einstellungsseiten. Eine Tür ist auch ohne Raum eindeutig."""
+    return woher["name"] if _tuer(woher["name"]) else mit_raum(woher)
+
+
 @callback
 def name(hass: HomeAssistant, entitaet: str) -> str:
     """Bei Fenstern der Raum, bei Türen der Name des Geräts."""
@@ -66,7 +88,7 @@ def name(hass: HomeAssistant, entitaet: str) -> str:
     voll = voller_name(hass, entitaet)
     if not r:
         return voll
-    if "tür" not in voll.lower() and "door" not in voll.lower():
+    if not _tuer(voll):
         return r
     kurz = voll[len(r) + 1 :] if voll.lower().startswith(f"{r.lower()} ") else voll
     return kurz or voll

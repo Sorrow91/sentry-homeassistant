@@ -222,7 +222,7 @@ export class Seiten {
     const zeiten = w => [...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, w])].sort((a, b) => a - b).map(s => [s, dauer(s)]);
     const alle = Object.entries(e.sensoren).filter(([, s]) => s.an), da = JE_MODUS.flatMap(([, arten]) => alle.filter(([, s]) => arten.includes(s.art) && s.modi.includes(m)));
     const zeile = ([n, s]) => {
-      const x = sensoren[n], name = x.name + (s.art === 'bewegung' ? ' (Bewegung)' : ''), offen = x.lage === 'offen';
+      const x = sensoren[n], name = x.name + (s.art === 'bewegung' && !/beweg|melder|präsenz/i.test(x.name) ? ' (Bewegung)' : ''), offen = x.lage === 'offen';
       return `<div class="zeile mit"><button type="button" class="rund" aria-label="${E(name)} entfernen" data-pfad="sensoren|${E(n)}|modi" data-wert="${m}">${kreis()}</button>` +
         `<button type="button" class="auf" data-seite="sensor/${E(n)}"><span>${E(name)}</span><output>${x.lage === 'unklar' ? 'Nicht erreichbar' : s.art === 'bewegung' ? (offen ? 'Erkannt' : '') : offen ? 'Offen' : 'Zu'}</output>${PFEIL}</button></div>`;
     };

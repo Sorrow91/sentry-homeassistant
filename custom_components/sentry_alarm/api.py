@@ -196,26 +196,28 @@ def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
 
 
 def _benenne(a: Anlage, d: dict[str, Any]) -> dict[str, Any]:
-    """Auf den Seiten ist Platz: Gleiche Namen werden ausgeschrieben, am runden Display bleibt der Raum."""
+    """Auf den Seiten ist Platz für volle Namen, am runden Display bleibt der Raum."""
     sensoren, neue = d["sensoren"], d["auswahl"]["sensoren"]
     kameras, sauger = a.einstellungen["alarm"]["kameras"], a.einstellungen["bewegung"]["saugroboter"]
     alle = {n: names.herkunft(a.hass, n) for n in (*sensoren, *kameras, *sauger)}
     vorschlag = {x["id"]: names.herkunft(a.hass, x["id"]) for x in neue}
     arten = {n: _GRUPPE.get(s["art"], s["art"]) for n, s in a.einstellungen["sensoren"].items()}
 
-    def mehrfach(eintraege: list[tuple[str, dict[str, Any]]]) -> list[tuple[dict[str, Any], str]]:
+    def mehrfach(eintraege: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
         zahl = Counter((g, x["name"]) for g, x in eintraege)
-        return [(x, g) for g, x in eintraege if zahl[g, x["name"]] > 1]
+        return [x for g, x in eintraege if zahl[g, x["name"]] > 1]
 
     da = [(arten[n], x | {"id": n}) for n, x in sensoren.items()]
-    for x, _ in mehrfach(da):
-        x["name"] = alle[x["id"]]["name"]
-    vor = [(_GRUPPE.get(x["art"], x["art"]), x | {"name": vorschlag[x["id"]]["name"]}) for x in neue]
+    vor = [(_GRUPPE.get(x["art"], x["art"]), dict(x)) for x in neue]
     for liste, woher in ((da, alle), (vor, vorschlag)):
-        for x, _ in mehrfach(liste):
+        for _, x in liste:
+            x["name"] = names.seitenname(woher[x["id"]])
+        for x in mehrfach(liste):
+            x["name"] = names.mit_raum(woher[x["id"]])
+        for x in mehrfach(liste):
             if hersteller := woher[x["id"]].get("hersteller"):
                 x["name"] += f" ({hersteller})"
-        for x, _ in mehrfach(liste):
+        for x in mehrfach(liste):
             x["name"] = f"{woher[x['id']]['name']} ({x['id']})"
     for _, x in da:
         sensoren[x["id"]] = {**sensoren[x["id"]], "name": x["name"]}
