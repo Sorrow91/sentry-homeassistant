@@ -23,16 +23,24 @@ class Ausgaben:
         self._alarm = False
         self._gefahr_seit: float | None = None
         self._gefahr_stumm = False
+        self._gefahren: set[str] = set()
         self._ablauf: CALLBACK_TYPE | None = None
 
     def stand(self) -> dict[str, Any]:
-        return {"an": self._an, "alarm": self._alarm, "gefahr_seit": self._gefahr_seit, "gefahr_stumm": self._gefahr_stumm}
+        return {
+            "an": self._an,
+            "alarm": self._alarm,
+            "gefahr_seit": self._gefahr_seit,
+            "gefahr_stumm": self._gefahr_stumm,
+            "gefahren": sorted(self._gefahren),
+        }
 
     def laden(self, stand: dict[str, Any]) -> None:
         self._an = list(stand.get("an", []))
         self._alarm = stand.get("alarm", False)
         self._gefahr_seit = stand.get("gefahr_seit")
         self._gefahr_stumm = stand.get("gefahr_stumm", False)
+        self._gefahren = set(stand.get("gefahren", self._a.zentrale.gefahren))
 
     def stop(self) -> None:
         if self._ablauf:
@@ -45,11 +53,15 @@ class Ausgaben:
 
     def _gefahr_laut(self) -> bool:
         a = self._a.einstellungen["alarm"]
-        if not self._a.zentrale.gefahren:
+        gefahren = set(self._a.zentrale.gefahren)
+        frisch, self._gefahren = gefahren - self._gefahren, gefahren
+        if not gefahren:
             self._gefahr_seit, self._gefahr_stumm = None, False
             self.stop()
             return False
-        if self._gefahr_seit is None:
+        if frisch or self._gefahr_seit is None:
+            # Jeder weitere Melder macht wieder Lärm, auch wenn der erste schon stumm ist
+            self.stop()
             self._gefahr_seit = time.time()
             self._gefahr_stumm = False
         if not a["sirene_bei_gefahr"] or self._gefahr_stumm:
@@ -75,7 +87,9 @@ class Ausgaben:
         alarm = self._a.zentrale.zustand == ALARM
         neu_alarm = alarm and not self._alarm
         self._alarm = alarm
-        soll = list(e["sirenen"]) if alarm or self._gefahr_laut() else []
+        # Auch bei Alarm nachsehen, sonst gilt Rauch danach als neu und das Ausschalten macht ihn nicht still
+        gefahr = self._gefahr_laut()
+        soll = list(e["sirenen"]) if alarm or gefahr else []
         if alarm:
             soll += e["lichter"]
         for n in soll:

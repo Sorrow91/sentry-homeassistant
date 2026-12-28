@@ -240,3 +240,24 @@ async def test_schloss_ohne_nuki_schaltet_aus(h):
 async def test_alarm_steht_nicht_doppelt_im_namen(hass):
     await Aufbau(hass).los()
     assert hass.states.get(P).attributes["friendly_name"] == "Sentry Alarm"
+
+
+async def test_jeder_weitere_rauchmelder_macht_wieder_laerm(h):
+    zweiter = "binary_sensor.rauch_oben"
+    await h.setze(zweiter, "off")
+    await h.a.async_aendere({"alarm": {"sirene_bei_gefahr": True}, "sensoren": {zweiter: {"art": "rauch"}}})
+    await h.setze(RAUCH, "on")
+    await h.tu("alarm_disarm")
+    assert h.hass.states.get("siren.s").state == "off"
+    await h.setze(zweiter, "on")
+    assert h.hass.states.get("siren.s").state == "on"
+
+
+async def test_rauch_waehrend_des_alarms_ist_nach_dem_ausschalten_still(h):
+    await h.a.async_aendere({"alarm": {"sirene_bei_gefahr": True}})
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.setze(RAUCH, "on")
+    assert h.hass.states.get("siren.s").state == "on"
+    await h.tu("alarm_disarm")
+    assert h.hass.states.get("siren.s").state == "off"
