@@ -237,8 +237,9 @@ def test_summe_wie_am_geraet() -> None:
     assert codes.geraetesumme("1234", salz.hex()) == s.hex()
 
 
-async def test_nach_dem_update_steht_die_neue_firmware_da(g) -> None:
+async def test_nach_dem_update_steht_die_neue_firmware_da(g, caplog) -> None:
     eintrag = g.h.hass.config_entries.async_entries("sentry_alarm")[0]
+    g.entry.entry_id = eintrag.entry_id
     reg = dr.async_get(g.h.hass)
     alt = reg.async_get_or_create(
         config_entry_id=eintrag.entry_id, identifiers={("sentry_alarm", g.mac)}, sw_version="2.4.0"
@@ -252,3 +253,4 @@ async def test_nach_dem_update_steht_die_neue_firmware_da(g) -> None:
         setattr(g.client, f"subscribe_{was}", lambda *_: None)
     await g._verbunden()
     assert reg.async_get(alt.id).sw_version == "2.5.0"
+    assert "deprecated" not in caplog.text

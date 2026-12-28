@@ -141,7 +141,7 @@ class Geraet:
     def _merke_version(self) -> None:
         """Nach einem Update steht sonst bis zum nächsten Neustart die alte Firmware beim Gerät."""
         reg = dr.async_get(self.hass)
-        if g := reg.async_get_device(identifiers={(DOMAIN, self.mac)}):
+        if g := reg.async_get_device_by_identifier((DOMAIN, self.mac), self.entry.entry_id):
             reg.async_update_device(g.id, sw_version=self.version or None)
 
     async def _getrennt(self, _erwartet: bool) -> None:
