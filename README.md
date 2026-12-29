@@ -23,18 +23,18 @@ Alarmanlage für Home Assistant, komplett in der Oberfläche eingerichtet. Sie l
 
 Nötig ist Home Assistant ab 2026.12.
 
-### Mit HACS
+### Mit dem Marketplace
 
-[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Sorrow91&repository=sentry-homeassistant&category=integration)
+[![Im Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Sorrow91&repository=sentry-homeassistant&category=integration)
 
-1. Auf den Knopf tippen. Oder in HACS über das Menü oben rechts „Benutzerdefinierte Repositories“ öffnen, `https://github.com/Sorrow91/sentry-homeassistant` eintragen und als Typ „Integration“ wählen.
-2. „Herunterladen“ antippen und Home Assistant neu starten.
+1. Auf den Knopf tippen. Oder unter „Einstellungen“, „Marketplace“ auf „Über Link hinzufügen“ tippen und `https://github.com/Sorrow91/sentry-homeassistant` eintragen. Beim ersten Mal fragt Home Assistant nach einer Verbindung zu GitHub.
+2. Sentry Alarm installieren und Home Assistant neu starten.
 
-Neue Versionen zeigt HACS an.
+Neue Versionen stehen unter „Einstellungen“, „Updates“.
 
 ### Von Hand
 
-Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` kopieren und Home Assistant neu starten. Für ein Update den Ordner ersetzen. Wer später zu HACS wechselt, lädt Sentry Alarm dort einmal herunter, die Einstellungen bleiben.
+Den Ordner `custom_components/sentry_alarm` nach `config/custom_components/` kopieren und Home Assistant neu starten. Für ein Update den Ordner ersetzen. Wer später zum Marketplace wechselt, installiert Sentry Alarm dort einmal, die Einstellungen bleiben.
 
 ## Einrichten
 
