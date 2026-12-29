@@ -147,10 +147,10 @@ export class SentryKarte extends HTMLElement {
       else this.schalte(was);
     } else if (was === 'weg') this.code = this.code.slice(0, -1);
     else if (was === 'gut') { if (this.code.length > 3) this.schalte(this.ziel, this.code); }
-    else if (was[0] === 'z' && this.code.length < (z.code_laenge || 6)) {
+    else if (was[0] === 'z' && this.code.length < 6) {
       this.hinweis = '';
       this.code += was[1];
-      if (this.code.length === (z.code_laenge || 6)) this.schalte(this.ziel, this.code);
+      if (this.code.length === 6) this.schalte(this.ziel, this.code);
     }
     if (this.seite !== 'haupt') this.ruhe = setTimeout(() => this.tippe('zurueck'), 30000);
     this.male();
@@ -164,16 +164,16 @@ export class SentryKarte extends HTMLElement {
   }
 
   ziffern(rot) {
-    // So viele Kreise, wie der Code Ziffern hat. Sind die Codes verschieden lang, erst vier und dann mehr
-    const fest = this.z.code_laenge, zahl = fest || Math.max(4, this.code.length);
+    // Nur, was getippt ist: Leere Kreise verrieten, wie lang der Code ist
+    const zahl = this.code.length;
     const f = rot ? '#ef4b45' : '#2c2c2e', feld = (x, y, t, tu, name) => `<g class="k" role="button" tabindex="0" data-tu="${tu}" aria-label="${name || t}"><rect x="${x - 58}" y="${y - 38}" width="116" height="76" rx="20" fill="${f}"/>${T(y, 44, 500, '#fff', t, x)}</g>`;
-    const punkte = this.hinweis ? T(-186, 24, 500, rot ? '#fff' : '#ff6961', this.hinweis.length > 24 ? 'Falscher Code' : this.hinweis) : Array.from({length: zahl}, (_, i) => `<circle cx="${(i - (zahl - 1) / 2) * 26}" cy="-186" r="7" fill="${i < this.code.length ? '#fff' : 'none'}" stroke="#fff" stroke-opacity=".6" stroke-width="2"/>`).join('');
+    const punkte = this.hinweis ? T(-186, 24, 500, rot ? '#fff' : '#ff6961', this.hinweis.length > 24 ? 'Falscher Code' : this.hinweis) : !zahl ? T(-186, 28, 500, '#fff', 'Code') : Array.from({length: zahl}, (_, i) => `<circle cx="${(i - (zahl - 1) / 2) * 26}" cy="-186" r="8" fill="#fff"/>`).join('');
     let s = punkte;
     for (let i = 0; i < 9; i++) s += feld((i % 3 - 1) * 124, -114 + Math.floor(i / 3) * 84, i + 1, 'z' + (i + 1));
     s += feld(0, 138, 0, 'z0');
     const klein = (x, d, tu, name) => `<g class="k" role="button" tabindex="0" data-tu="${tu}" aria-label="${name}"><rect x="${x - 40}" y="98" width="80" height="80" rx="40" fill="#000" fill-opacity="0"/><path transform="translate(${x} 138)" d="${d}" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></g>`;
     s += this.code ? klein(-104, 'M-16 0L-6 -12H16V12H-6zM0 -4L8 4M8 -4L0 4', 'weg', 'Letzte Ziffer löschen') : klein(-104, 'M-10 -10L10 10M10 -10L-10 10', 'zurueck', 'Abbrechen');
-    return s + (!fest && this.code.length > 3 ? klein(104, 'M-14 1L-4 11L15 -10', 'gut', 'Bestätigen') : '');
+    return s + (this.code.length > 3 ? klein(104, 'M-14 1L-4 11L15 -10', 'gut', 'Bestätigen') : '');
   }
 
   leiste() {

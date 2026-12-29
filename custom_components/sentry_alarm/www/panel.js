@@ -48,6 +48,7 @@ select option{color:#111;background:#fff}
 .wert{flex:0 1 60%;min-height:44px;margin:-4px 0;padding:0;border-radius:6px;text-align:right;text-overflow:ellipsis}
 .wert::placeholder,.eingabe::placeholder{color:var(--leise);opacity:.75}
 .haupt{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;border-radius:var(--rund);background:var(--voll);color:var(--aufvoll);font-weight:600;text-decoration:none;text-align:center;padding:8px 18px;margin:0 0 28px}
+.haupt[disabled]{opacity:.4;cursor:default}
 .haupt.still{background:var(--karte);color:var(--blau)}
 .zur{display:flex;align-items:center;gap:4px;min-height:44px;margin:-8px 0 0 -6px;padding:0 12px 0 0;color:var(--blau)}
 .zur svg{width:22px;height:22px}
@@ -77,11 +78,10 @@ sentry-alarm-card{margin:0 0 32px}
 .vorschau i{display:none}
 .vorschau.laedt i{display:block;width:34px;height:34px;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;border-radius:50%;animation:dreh 1s linear infinite}
 @keyframes dreh{to{transform:rotate(1turn)}}
-.code{position:relative;display:flex;justify-content:center;gap:10px;margin:24px 0 20px}
-.code i{flex:0 1 44px;height:54px;border-radius:12px;background:var(--karte);display:grid;place-items:center}
-.code i.da::after{content:"";width:12px;height:12px;border-radius:50%;background:currentColor}
+.code{position:relative;display:flex;justify-content:center;align-items:center;gap:18px;height:60px;border-radius:var(--rund);background:var(--karte);margin:24px 0 20px}
+.code i{width:12px;height:12px;border-radius:50%;background:currentColor}
 .code input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:17px}
-.code input:focus~i.dran{box-shadow:0 0 0 2px var(--blau)}
+.code:focus-within{box-shadow:0 0 0 2px var(--blau)}
 #sperre>p:not([class]){margin:0 4px 14px}
 #sperre .fuss{margin:0 16px 28px}
 #sperre .mitte{text-align:center}
@@ -314,20 +314,19 @@ class SentryPanel extends HTMLElement {
     }
   }
 
-  // So viele Felder, wie der Code Ziffern hat. Sind die Codes verschieden lang, erst vier und dann mehr
+  // Nur, was getippt ist: Leere Felder verrieten, wie lang der Code ist. Nach sechs Ziffern geht es von selbst weiter
   stellen(getippt) {
     const s = this.shadowRoot.getElementById('sperre'), f = s.querySelector('input');
     f.value = f.value.replace(/\D/g, '');
-    const fest = this.seiten.d.schutz.laenge, zahl = fest || Math.max(4, f.value.length);
-    f.maxLength = fest || 6;
-    s.querySelector('button').hidden = !!fest;
-    s.querySelectorAll('i').forEach((k, i) => { k.hidden = i >= zahl; k.className = i < f.value.length ? 'da' : i === f.value.length ? 'dran' : ''; });
-    if (getippt && fest && f.value.length === fest) this.oeffne();
+    const n = f.value.length;
+    s.querySelector('button').disabled = n < 4;
+    s.querySelectorAll('i').forEach((k, i) => { k.hidden = i >= n; });
+    if (getippt && n === 6) this.oeffne();
   }
 
   async oeffne() {
     const s = this.shadowRoot.getElementById('sperre'), f = s.querySelector('input'), p = s.querySelector('.fehler');
-    if (!f.value || this.prueft) return;
+    if (f.value.length < 4 || this.prueft) return;
     this.prueft = true;
     try {
       const d = await this._hass.callWS({type: 'sentry_alarm/oeffnen', code: f.value}), w = this.warte;

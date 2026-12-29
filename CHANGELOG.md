@@ -2,6 +2,13 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-12-29
+
+### Changed
+
+- Code entry no longer reveals how long the code is. The dashboard card and the panel show one dot per digit entered instead of a fixed number of placeholders.
+- Codes with four or five digits are now confirmed with the check mark or the "Weiter" button. Six-digit codes are still submitted automatically.
+
 ## [1.9.4] - 2026-12-29
 
 ### Changed
@@ -26,6 +33,7 @@ First release available through HACS. Requires Home Assistant 2026.12 or later.
 - Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
 - The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
 
+[1.10.0]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.0
 [1.9.4]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.4
 [1.9.3]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.3
 [1.9.2]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.2
