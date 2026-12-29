@@ -385,14 +385,14 @@ export class Seiten {
           nuki && k.aus && k.tuer && schalter('Ohne Türöffnen wieder an', k.zurueck, p + 'zurueck"'),
         ], nuki ? 'Gilt für Fingerabdruck, Code, App und Auto Unlock.' + (k.tuer && k.aus ? ' Öffnet nach Auto Unlock 3 Minuten niemand die Tür, geht der Alarm wieder an.' : '') : 'Dieses Schloss meldet nicht, wer aufschließt. Auch Aufschließen von innen schaltet aus.') +
         (nuki && k.aus ? gruppe('Von innen aufschließen', [
-          schalter('Schaltet „Nacht“ aus', k.hand_aus, p + 'hand_aus"'),
+          schalter('„Nacht“ ausschalten', k.hand_aus, p + 'hand_aus"'),
           k.hand_aus && zeit('Von', k.hand_von, 'hand_von'), k.hand_aus && zeit('Bis', k.hand_bis, 'hand_bis'),
-        ], 'Außerhalb dieser Zeit und in anderen Modi kommt nur eine Mitteilung.') : '') +
+        ], k.hand_aus ? `Wer zwischen ${E(k.hand_von)} und ${E(k.hand_bis)} Uhr von innen aufschließt, schaltet „Nacht“ aus. Zu anderen Zeiten und in anderen Modi bleibt der Alarm an und du bekommst eine Mitteilung.` : 'Der Alarm bleibt an und du bekommst eine Mitteilung.') : '') +
         (nuki && k.tuer ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(MODI)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
-        gruppe('Am Abend', [
-          schalter('„Nacht“ nach dem Abschließen', k.nacht, p + 'nacht"'),
+        gruppe(nuki ? 'Von innen abschließen' : 'Abschließen', [
+          schalter('„Nacht“ einschalten', k.nacht, p + 'nacht"'),
           k.nacht && zeit('Von', k.nacht_von, 'nacht_von'), k.nacht && zeit('Bis', k.nacht_bis, 'nacht_bis'),
-        ], 'Schaltet eine Minute nach dem Abschließen von innen ein.'))];
+        ], k.nacht ? `Wer zwischen ${E(k.nacht_von)} und ${E(k.nacht_bis)} Uhr ${nuki ? 'von innen ' : ''}abschließt, schaltet nach einer Minute „Nacht“ ein.` : ''))];
   }
 
   s_codes() {

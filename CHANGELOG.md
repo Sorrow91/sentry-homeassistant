@@ -2,6 +2,12 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.9.4] - 2026-12-29
+
+### Changed
+
+- Clearer wording on the lock page: the sections for unlocking and locking from inside now state the configured times and what happens outside of them.
+
 ## [1.9.3] - 2026-12-28
 
 ### Changed
@@ -20,5 +26,6 @@ First release available through HACS. Requires Home Assistant 2026.12 or later.
 - Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
 - The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
 
+[1.9.4]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.4
 [1.9.3]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.3
 [1.9.2]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.2
