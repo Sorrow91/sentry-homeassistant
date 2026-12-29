@@ -2,6 +2,13 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.1] - 2026-12-29
+
+### Fixed
+
+- A siren that is unavailable when an alarm starts is now switched on as soon as it is reachable again, as long as the alarm is active. A siren that is unavailable when the alarm is disarmed is switched off once it returns.
+- Removing, disabling, or reassigning a smoke, water, or gas sensor while it reports a hazard no longer leaves the hazard active indefinitely.
+
 ## [1.10.0] - 2026-12-29
 
 ### Changed
@@ -33,6 +40,7 @@ First release available through HACS. Requires Home Assistant 2026.12 or later.
 - Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
 - The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
 
+[1.10.1]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.1
 [1.10.0]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.0
 [1.9.4]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.4
 [1.9.3]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.3

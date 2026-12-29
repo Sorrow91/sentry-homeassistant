@@ -407,6 +407,21 @@ def test_entwarnung_erst_wenn_der_melder_sie_gibt():
     assert h.z.gefahren == []
 
 
+@pytest.mark.parametrize("neu", [None, {"art": "rauch", "an": False}, {"art": "fenster", "modi": ["abwesend"]}])
+def test_ohne_den_melder_gibt_es_keine_gefahr_mehr(neu):
+    h = Haus()
+    h.auf(RAUCH)
+    h.auf(WASSER)
+    if neu:
+        h.konfig["sensoren"][RAUCH] = neu
+    else:
+        del h.konfig["sensoren"][RAUCH]
+    h.z.sensoren_geaendert()
+    assert h.z.gefahren == [WASSER]
+    # Niemand weiß, ob der Rauch weg ist
+    assert "entwarnung" not in h.arten
+
+
 def test_ausschalten_beendet_keine_gefahr():
     h = Haus().an()
     h.auf(RAUCH)

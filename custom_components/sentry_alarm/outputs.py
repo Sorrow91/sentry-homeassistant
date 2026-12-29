@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import CALLBACK_TYPE, callback
 from homeassistant.helpers.event import async_call_later
 
@@ -20,6 +21,7 @@ class Ausgaben:
     def __init__(self, anlage: Anlage) -> None:
         self._a = anlage
         self._an: list[str] = []  # von uns eingeschaltet
+        self._weg: set[str] = set()  # Sirenen, die laut sein sollen und gerade nicht erreichbar sind
         self._alarm = False
         self._gefahr_seit: float | None = None
         self._gefahr_stumm = False
@@ -37,10 +39,16 @@ class Ausgaben:
 
     def laden(self, stand: dict[str, Any]) -> None:
         self._an = list(stand.get("an", []))
+        # Waren auch die Sirenen ohne Strom, müssen sie bei laufendem Alarm noch einmal an
+        self._weg = set(self._an)
         self._alarm = stand.get("alarm", False)
         self._gefahr_seit = stand.get("gefahr_seit")
         self._gefahr_stumm = stand.get("gefahr_stumm", False)
         self._gefahren = set(stand.get("gefahren", self._a.zentrale.gefahren))
+
+    @property
+    def eingeschaltet(self) -> list[str]:
+        return self._an
 
     def stop(self) -> None:
         if self._ablauf:
@@ -93,7 +101,12 @@ class Ausgaben:
         if alarm:
             soll += e["lichter"]
         for n in soll:
-            if n in self._an:
+            if n in e["sirenen"] and self._unerreichbar(n):
+                self._weg.add(n)
+                continue
+            wieder_da = n in self._weg
+            self._weg.discard(n)
+            if n in self._an and not wieder_da:
                 continue
             z = self._a.hass.states.get(n)
             if z and z.state == "on":
@@ -102,11 +115,20 @@ class Ausgaben:
             if n in e["lichter"] and not neu_alarm:
                 # Von Hand ausgemachtes Licht nicht wieder einschalten
                 continue
-            self._an.append(n)
+            if n not in self._an:
+                self._an.append(n)
             self._schalte(n, True)
+        self._weg.intersection_update(soll)
         for n in [n for n in self._an if n not in soll]:
+            if n not in e["lichter"] and self._unerreichbar(n):
+                # Geht aus, sobald sie wieder da ist
+                continue
             self._an.remove(n)
             self._schalte(n, False)
+
+    def _unerreichbar(self, entitaet: str) -> bool:
+        z = self._a.hass.states.get(entitaet)
+        return z is None or z.state == STATE_UNAVAILABLE
 
     def _schalte(self, entitaet: str, an: bool) -> None:
         daten: dict[str, Any] = {"entity_id": entitaet}

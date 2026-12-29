@@ -147,6 +147,15 @@ class Zentrale:
         elif alt != "offen":
             self._offen(name)
 
+    def sensoren_geaendert(self) -> None:
+        """Ein Melder, den es nicht mehr gibt, kann seine Gefahr nie beenden.
+
+        Ohne Entwarnung: Ob der Rauch weg ist, weiß dann niemand.
+        """
+        self.gefahren = [
+            n for n in self.gefahren if (s := self._sensor(n)) and s["art"] in GEFAHREN
+        ]
+
     def bereit(self) -> None:
         """Home Assistant ist gestartet, die Zustände der Sensoren sind da."""
         self._bereit = True

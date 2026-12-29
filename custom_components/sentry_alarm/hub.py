@@ -145,6 +145,7 @@ class Anlage:
         self.einstellungen = neu
         self._baue_konfig()
         self._beobachte()
+        self.zentrale.sensoren_geaendert()
         self._lies_sensoren()
         self.waechter.sieh_nach()
         if schloss_neu and self.gestartet:
@@ -354,7 +355,14 @@ class Anlage:
             self._sensoren_ab()
         sauger = self.einstellungen["bewegung"]["saugroboter"]
         akkus = [n for s in sauger for n in names.vom_geraet(self.hass, s, "battery", "battery_charging")]
-        alle = {*self.einstellungen["sensoren"], *sauger, *akkus, *self.rauchmelder.mit_hauptsystem()}
+        alle = {
+            *self.einstellungen["sensoren"],
+            *self.einstellungen["alarm"]["sirenen"],
+            *self.ausgaben.eingeschaltet,
+            *sauger,
+            *akkus,
+            *self.rauchmelder.mit_hauptsystem(),
+        }
         self._sensoren_ab = (
             async_track_state_change_event(self.hass, alle, self._sensor_neu) if alle else None
         )
@@ -396,6 +404,12 @@ class Anlage:
     @callback
     def _sensor_neu(self, event: Event[Any]) -> None:
         n = event.data["entity_id"]
+        if n in self.einstellungen["alarm"]["sirenen"] or n in self.ausgaben.eingeschaltet:
+            # Nur ob sie erreichbar ist: An und aus schalten darf sie auch jemand von Hand
+            staende = [z.state if z else STATE_UNAVAILABLE for z in (event.data["old_state"], event.data["new_state"])]
+            if STATE_UNAVAILABLE in staende and staende[0] != staende[1]:
+                self._geaendert()
+            return
         if n not in self.einstellungen["sensoren"]:
             self._lies_saugroboter()
             self._lies_rauchmelder()

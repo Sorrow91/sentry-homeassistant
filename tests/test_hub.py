@@ -126,6 +126,50 @@ async def test_offene_tuer_nennt_den_grund(h):
     assert e.value.translation_placeholders == {"offen": "tuer"}
 
 
+async def test_sirene_ohne_verbindung_kommt_nach(h):
+    await h.setze("siren.s", "unavailable")
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    assert h.geschaltet() == [("turn_on", "light.l")]
+    await h.setze("siren.s", "off")
+    assert h.geschaltet()[1:] == [("turn_on", "siren.s")]
+    # Kurz ohne Strom: Danach ist sie aus und muss wieder an
+    await h.setze("siren.s", "unavailable")
+    await h.setze("siren.s", "off")
+    assert h.geschaltet()[2:] == [("turn_on", "siren.s")]
+    await h.tu("alarm_disarm")
+    assert h.hass.states.get("siren.s").state == "off"
+
+
+async def test_sirene_ohne_verbindung_geht_spaeter_aus(h):
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.setze("siren.s", "unavailable")
+    await h.tu("alarm_disarm")
+    assert h.geschaltet()[2:] == [("turn_off", "light.l")]
+    await h.setze("siren.s", "on")
+    assert h.geschaltet()[3:] == [("turn_off", "siren.s")]
+
+
+async def test_entfernte_sirene_geht_trotzdem_noch_aus(h):
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.setze("siren.s", "unavailable")
+    await h.tu("alarm_disarm")
+    await h.a.async_aendere({"alarm": {"sirenen": []}})
+    assert ("turn_off", "siren.s") not in h.geschaltet()
+    await h.setze("siren.s", "on")
+    assert h.geschaltet()[-1] == ("turn_off", "siren.s")
+
+
+async def test_von_hand_ausgemachte_sirene_bleibt_aus(h):
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.setze("siren.s", "off")
+    await h.setze(FLUR, "on")
+    assert h.geschaltet() == [("turn_on", "siren.s"), ("turn_on", "light.l")]
+
+
 async def test_rauch_bei_ausgeschaltetem_alarm(h):
     await h.setze(RAUCH, "on")
     assert h.hass.states.get("binary_sensor.sentry_alarm_gefahr").state == "on"
@@ -140,6 +184,16 @@ async def test_sirene_bei_rauch_auf_wunsch_und_ausschalten_macht_sie_still(h):
     assert h.geschaltet() == [("turn_on", "siren.s")]
     await h.tu("alarm_disarm")
     assert h.geschaltet()[1:] == [("turn_off", "siren.s")]
+
+
+async def test_geloeschter_rauchmelder_haelt_die_gefahr_nicht_fest(h):
+    await h.a.async_aendere({"alarm": {"sirene_bei_gefahr": True}})
+    await h.setze(RAUCH, "on")
+    await h.a.async_aendere({"sensoren": {RAUCH: None}})
+    await h.fertig()
+    assert h.hass.states.get("binary_sensor.sentry_alarm_gefahr").state == "off"
+    assert h.geschaltet() == [("turn_on", "siren.s"), ("turn_off", "siren.s")]
+    assert h.texte() == [("Rauch erkannt", "rauch")]
 
 
 async def test_code_noetig_erst_mit_person(h):
@@ -180,6 +234,20 @@ async def test_neustart_mit_eingeschaltetem_alarm(h, pfad):
     assert n.z() == "armed_away"
     await n.setze(KUECHE, "on")
     assert n.z() == "triggered"
+    await neu.async_stop(force=True)
+
+
+async def test_sirene_geht_nach_stromausfall_wieder_an(h, pfad):
+    """Home Assistant und Sirene waren zusammen ohne Strom, der Alarm läuft weiter."""
+    await h.tu("alarm_arm_away")
+    await h.setze(KUECHE, "on")
+    await h.hass.async_stop(force=True)
+    neu = await starte(pfad)
+    n = Aufbau(neu)
+    neu.states.async_set("siren.s", "off")
+    await n.los()
+    assert n.z() == "triggered"
+    assert ("turn_on", "siren.s") in n.geschaltet()
     await neu.async_stop(force=True)
 
 
