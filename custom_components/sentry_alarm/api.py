@@ -164,6 +164,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "code_aus": a.code_noetig("ausschalten"),
         "gesperrt": a.pruefer.gesperrt,
         "bild": a.mitteilungen.letztes_bild,
+        "bild_kommt": a.mitteilungen.bild_kommt,
         # „saugroboter“ lesen Geräte mit älterer Firmware
         "saugroboter": {n: a.sauger(n) for n in a.einstellungen["bewegung"]["saugroboter"]},
         "sauger": {n: a.sauger_genau(n) for n in a.einstellungen["bewegung"]["saugroboter"]},

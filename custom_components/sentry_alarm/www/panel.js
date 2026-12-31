@@ -171,10 +171,10 @@ class PanelSeiten extends Seiten {
   // Nur im Panel: Bilder der Kameras bei Alarm
   s_bild() {
     const {zustand: z} = this.d, l = this.bilder || [], neu = l[0];
-    // Bei laufendem Alarm nicht das Bild vom vorigen Mal zeigen
-    const da = neu && (z.zustand !== 'alarm' || neu.wann >= z.seit - 1);
+    // Bei laufendem Alarm und solange ein neues Bild unterwegs ist, nicht das vom vorigen Mal zeigen
+    const da = neu && (z.zustand !== 'alarm' || neu.wann >= z.seit - 1) && !(neu.wann < z.bild_kommt - 1);
     const je = da ? l.filter((b, i) => neu.wann - b.wann < 180 && l.findIndex(x => x.kamera === b.kamera) === i) : [];
-    return ['Alarm', (je.length ? je.map(b => this.bild(b, b.kamera)).join('') : `<p class="fuss gruppe">${!this.bilder ? 'Lädt.' : z.zustand === 'alarm' ? 'Das Bild kommt gleich.' : 'Es gibt noch keine Bilder.'}</p>`) +
+    return ['Alarm', (je.length ? je.map(b => this.bild(b, b.kamera)).join('') : `<p class="fuss gruppe">${!this.bilder ? 'Lädt.' : z.zustand === 'alarm' || z.bild_kommt ? 'Das Bild kommt gleich.' : 'Es gibt noch keine Bilder.'}</p>`) +
       (l.length > je.length ? gruppe('', [weiter('bilder', 'Frühere Bilder')]) : '')];
   }
   s_bilder() { return ['Frühere Bilder', (this.bilder || []).map(b => this.bild(b)).join('')]; }

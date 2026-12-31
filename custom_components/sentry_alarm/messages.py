@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import logging
 from pathlib import Path
 import time
@@ -27,7 +26,7 @@ GEFAHR = {
 }
 STOERUNG = {"batterie": "Batterie fast leer", "stumm": "Meldet sich nicht"}
 
-BILD_ALLE = 6
+BILD_ALLE = 3
 BILD_BIS = 100
 BILDER_BEHALTEN = 30
 BILD_SEITE = "/sentry/bild"
@@ -41,12 +40,19 @@ class Mitteilungen:
         # Auslöser je Bild, im Dateinamen stehen nur Zeit und Kamera
         self.gruende: dict[str, str] = {}
         self.letztes_bild: float | None = None
+        # Beginn jeder laufenden Suche nach einem neuen Bild
+        self._suchen: list[float] = []
 
     def stand(self) -> dict[str, Any]:
         return {"bilder": self.gruende}
 
     def laden(self, stand: dict[str, Any]) -> None:
         self.gruende = stand.get("bilder", {})
+
+    @property
+    def bild_kommt(self) -> float | None:
+        """Seit wann ein neues Bild unterwegs ist, ältere gehören zu einem früheren Alarm."""
+        return max(self._suchen, default=None)
 
     def ereignis(self, art: str, daten: dict[str, Any]) -> None:
         for titel, text, kennung, dringend in self._texte(art, daten):
@@ -160,14 +166,35 @@ class Mitteilungen:
         return inhalt
 
     async def _bild(self, kamera: str, text: str) -> None:
-        """Bild nachreichen, und noch eins, sobald die Kamera ein neueres hat.
+        """Bild nachreichen, sobald die Kamera ein neues hat, auch wenn der Alarm schon aus ist.
 
-        Türspione liefern oft erst das alte Bild und Sekunden später das neue.
+        Türspione liefern erst das gespeicherte Bild und bis zu einer Minute später das neue.
+        Ob das erste alt ist, verrät die Kamera nicht. Also zählt erst das nächste, das anders ist.
         """
+        seit = time.time()
+        self._suchen.append(seit)
+        try:
+            inhalt, neu = await self._suche_bild(kamera)
+            if inhalt is None:
+                return
+            if not neu:
+                text = f"Älteres Bild, {text}"
+            adresse = await self._a.hass.async_add_executor_job(self._lege_ab, kamera, inhalt, text)
+            if adresse:
+                self.letztes_bild = time.time()
+        finally:
+            self._suchen.remove(seit)
+            self._a.bild_da()
+        if adresse:
+            titel = "Bild vom Alarm" if self._a.zentrale.zustand == AUS else "Alarm"
+            await self._sende(titel, text, f"bild_{kamera}", True, adresse, leise=True)
+
+    async def _suche_bild(self, kamera: str) -> tuple[bytes | None, bool]:
+        """Das erste neue Bild, sonst nach Ablauf der Zeit das alte."""
         # Erst hier laden: Ohne Kameras fehlt in Home Assistant die Bildbibliothek
         from homeassistant.components import camera  # noqa: PLC0415
 
-        erstes: str | None = None
+        erstes: bytes | None = None
         ende = time.monotonic() + BILD_BIS
         while time.monotonic() < ende:
             try:
@@ -175,19 +202,12 @@ class Mitteilungen:
             except HomeAssistantError as err:
                 _LOGGER.debug("Kein Bild von %s: %s", kamera, err)
             else:
-                summe = hashlib.sha256(b.content).hexdigest()
-                if summe != erstes:
-                    adresse = await self._a.hass.async_add_executor_job(self._lege_ab, kamera, b.content, text)
-                    if adresse:
-                        self.letztes_bild = time.time()
-                        self._a.bild_da()
-                        await self._sende("Alarm", text, f"bild_{kamera}", True, adresse, leise=True)
-                    if erstes:
-                        return
-                    erstes = summe
-            if self._a.zentrale.zustand == AUS and erstes:
-                return
+                if erstes is None:
+                    erstes = b.content
+                elif b.content != erstes:
+                    return b.content, True
             await asyncio.sleep(BILD_ALLE)
+        return erstes, False
 
     def _ordner(self) -> tuple[str, Path] | None:
         """In den Medien, dort sind die Bilder nur angemeldet zu sehen."""

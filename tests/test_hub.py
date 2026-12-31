@@ -276,28 +276,73 @@ async def test_ohne_kamera_oeffnet_antippen_nur_die_app(h):
     assert "url" not in [d["data"] for b, _, d in h.rufe if b == "notify"][0]
 
 
-async def test_kamerabild_wird_nachgereicht(h, monkeypatch, pfad):
+@pytest.fixture
+def kamera(h, monkeypatch, pfad):
+    """Kamera, die erst nach ein paar Anfragen ein neues Bild hat."""
     from custom_components.sentry_alarm import messages
     from homeassistant.components import camera
-    bilder = iter([b"alt", b"alt", b"neu", b"neuer"])
+    k = SimpleNamespace(bild=b"alt", fragen=0)
 
     async def hole(hass, kamera, **_):
-        return camera.Image("image/jpeg", next(bilder))
+        k.fragen += 1
+        return camera.Image("image/jpeg", k.bild)
     monkeypatch.setattr(camera, "async_get_image", hole)
     monkeypatch.setattr(messages, "BILD_ALLE", 0.01)
     h.hass.config.media_dirs = {"local": str(pfad / "media")}
+
+    def geschickt():
+        aus = []
+        for b, _, d in h.rufe:
+            if b == "notify" and "image" in d["data"]:
+                datei = pfad / "media" / d["data"]["image"].removeprefix("/media/local/")
+                aus.append((d["title"], d["message"], datei.read_bytes()))
+        return aus
+    k.geschickt = geschickt
+    return k
+
+
+async def loese_aus(h):
     await h.a.async_aendere({"alarm": {"kameras": ["camera.tuer"]}})
     await h.tu("alarm_arm_away")
     await h.setze(KUECHE, "on")
-    await asyncio.sleep(0.3)
+
+
+async def test_altes_kamerabild_wird_nicht_geschickt(h, kamera):
+    await loese_aus(h)
+    await asyncio.sleep(0.1)
+    assert kamera.fragen > 2
+    assert kamera.geschickt() == []
+    assert h.a.mitteilungen.bild_kommt
+    kamera.bild = b"neu"
+    await asyncio.sleep(0.1)
     await h.fertig()
-    mit_bild = [d["data"]["image"] for b, _, d in h.rufe if b == "notify" and "image" in d["data"]]
-    assert len(mit_bild) == 2
-    assert all(m.startswith("/media/local/sentry_alarm/") for m in mit_bild)
+    assert kamera.geschickt() == [("Alarm", "kueche", b"neu")]
+    assert h.a.mitteilungen.bild_kommt is None
     # Antippen öffnet das Bild, auf dem iPhone mit „url“, auf Android mit „clickAction“
     alarm = [d["data"] for b, _, d in h.rufe if b == "notify" and d["title"] == "Alarm"]
-    assert len(alarm) == 3
+    assert len(alarm) == 2
     assert {(d["url"], d["clickAction"]) for d in alarm} == {("/sentry/bild", "/sentry/bild")}
+
+
+async def test_neues_kamerabild_kommt_auch_nach_dem_ausschalten(h, kamera):
+    await loese_aus(h)
+    await h.tu("alarm_disarm")
+    await asyncio.sleep(0.1)
+    assert kamera.geschickt() == []
+    kamera.bild = b"neu"
+    await asyncio.sleep(0.1)
+    await h.fertig()
+    assert kamera.geschickt() == [("Bild vom Alarm", "kueche", b"neu")]
+
+
+async def test_ohne_neues_kamerabild_kommt_das_alte_mit_hinweis(h, kamera, monkeypatch):
+    from custom_components.sentry_alarm import messages
+    monkeypatch.setattr(messages, "BILD_BIS", 0.1)
+    await loese_aus(h)
+    await asyncio.sleep(0.3)
+    await h.fertig()
+    assert kamera.geschickt() == [("Alarm", "Älteres Bild, kueche", b"alt")]
+    assert h.a.mitteilungen.bild_kommt is None
 
 
 async def test_schloss_ohne_nuki_schaltet_aus(h):

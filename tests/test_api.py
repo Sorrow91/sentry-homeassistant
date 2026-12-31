@@ -309,16 +309,20 @@ async def test_grund_ueberlebt_den_neustart(h, ws, pfad):
 
 async def test_neues_bild_meldet_sich_beim_panel(h, monkeypatch, pfad):
     h.hass.config.media_dirs = {"local": str(pfad / "media")}
+    from custom_components.sentry_alarm import messages
     from homeassistant.components import camera
+    bilder = iter([b"alt", b"neu"])
 
     async def hole(hass, kamera, **_):
-        return camera.Image("image/jpeg", b"bild")
+        return camera.Image("image/jpeg", next(bilder))
     monkeypatch.setattr(camera, "async_get_image", hole)
+    monkeypatch.setattr(messages, "BILD_ALLE", 0.01)
     v = Verbindung(True)
     api._ws_zustand(h.hass, v, {"id": 1})
     assert v.raus[-1]["event"]["bild"] is None
     await h.a.mitteilungen._bild("camera.tuer", "Küche")
     assert v.raus[-1]["event"]["bild"] > 0
+    assert v.raus[-1]["event"]["bild_kommt"] is None
 
 
 def _sensor(h, nr, name, *, raum, art="window", **geraet):

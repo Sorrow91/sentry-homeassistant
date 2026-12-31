@@ -2,6 +2,14 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.2] - 2026-12-31
+
+### Fixed
+
+- Alarm notifications no longer show an outdated camera picture. Some cameras, battery-powered door viewers in particular, first return their last stored picture and take up to a minute to deliver a new one. Sentry Alarm now waits for the new picture before sending it.
+- The new picture is also delivered when the alarm is disarmed before the camera is ready. If no new picture arrives within 100 seconds, the stored one is sent and marked "Älteres Bild".
+- Opening the notification while the picture is still on its way no longer shows the picture of a previous alarm.
+
 ## [1.10.1] - 2026-12-29
 
 ### Fixed
@@ -40,6 +48,7 @@ First release available through HACS. Requires Home Assistant 2026.12 or later.
 - Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
 - The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
 
+[1.10.2]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.2
 [1.10.1]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.1
 [1.10.0]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.0
 [1.9.4]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.9.4
