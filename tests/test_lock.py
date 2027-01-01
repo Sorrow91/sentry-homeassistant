@@ -107,6 +107,39 @@ def test_beim_gehen_schaltet_der_knopf_ein():
     assert t.getan == [("ein", "abwesend")]
 
 
+def test_beim_gehen_zaehlt_der_knopf_auch_bei_offener_tuer():
+    t = Tuer(uhr="18:33", schloss="auf")
+    t.s.tuer(True)
+    t.warte(8)
+    t.s.aktion(4, KNOPF)
+    t.warte(8)
+    t.s.tuer(False)
+    t.s.schloss("zu")
+    assert t.getan == [("ein", "abwesend")]
+
+
+def test_knopf_bei_offener_tuer_gilt_nur_drei_minuten():
+    t = Tuer(uhr="18:33", schloss="auf")
+    t.s.tuer(True)
+    t.s.aktion(4, KNOPF)
+    t.warte(181)
+    t.s.tuer(False)
+    t.s.schloss("zu")
+    assert t.getan == []
+
+
+def test_heimkommen_und_knopf_bei_geschlossener_tuer_ist_kein_gehen():
+    t = Tuer(uhr="18:33", schloss="auf")
+    t.s.tuer(True)
+    t.warte(5)
+    t.s.tuer(False)
+    t.warte(5)
+    t.s.aktion(4, KNOPF)
+    t.warte(20)
+    t.s.schloss("zu")
+    assert t.getan == []
+
+
 def test_heimkommen_und_abschliessen_ist_kein_gehen():
     t = Tuer(uhr="12:00")
     t.s.aktion(1, APP)

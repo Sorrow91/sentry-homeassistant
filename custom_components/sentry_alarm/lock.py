@@ -58,6 +58,7 @@ class Schloss:
         self._aktion: tuple[int, int, int] | None = None
         self._aktion_um = 0.0
         self._knopf_um: float | None = None
+        self._knopf_bei_offen = False  # Beim Drücken stand die Tür schon offen
         self._tuer_offen = False
         self._tuer_klar = False  # Ein Türkontakt ist gewählt und meldet sich
         self._tuer_auf_um: float | None = None
@@ -105,6 +106,7 @@ class Schloss:
         self._aktion_um = self._jetzt()
         if ausloeser == KNOPF:
             self._knopf_um = self._aktion_um
+            self._knopf_bei_offen = self._tuer_offen
         if self._bewegt and self._jetzt() - self._bewegt <= ZUSAMMEN:
             self._entscheide()
 
@@ -149,7 +151,10 @@ class Schloss:
             return
         jetzt, k = self._jetzt(), self.konfig
         if self._knopf_um is not None and jetzt - self._knopf_um <= GEHEN:
-            if self._tuer_auf_um is not None and self._tuer_auf_um >= self._knopf_um:
+            # Hinausgegangen: Die Tür stand beim Drücken offen oder ging danach auf
+            if self._knopf_bei_offen or (
+                self._tuer_auf_um is not None and self._tuer_auf_um >= self._knopf_um
+            ):
                 self._knopf_um = None
                 if k["gehen"]:
                     self._tu("ein", k["gehen"])

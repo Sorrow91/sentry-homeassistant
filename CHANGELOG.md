@@ -2,6 +2,12 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.10.3] - 2027-01-01
+
+### Fixed
+
+- Arming when leaving now also works when the button on the lock is pressed while the door is already open. Previously, the button only counted if the door was opened after pressing it.
+
 ## [1.10.2] - 2026-12-31
 
 ### Fixed
@@ -48,6 +54,7 @@ First release available through HACS. Requires Home Assistant 2026.12 or later.
 - Invalid expiry dates for user codes are now rejected. They could previously stop updates from reaching the Sentry device.
 - The dashboard card and panel keep following the alarm state after a reload or restart, and show "Offline" when the alarm is unavailable.
 
+[1.10.3]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.3
 [1.10.2]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.2
 [1.10.1]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.1
 [1.10.0]: https://github.com/Sorrow91/sentry-homeassistant/releases/tag/1.10.0
