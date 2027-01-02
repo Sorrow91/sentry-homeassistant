@@ -306,8 +306,50 @@ export class Seiten {
         k.an && wahl('Zeit zum Rausgehen', k.gehen, zeiten(k.gehen), `data-zahl data-pfad="modi|${m}|gehen"`),
         k.an && wahl('Zeit zum Ausschalten', k.kommen, zeiten(k.kommen), `data-zahl data-pfad="modi|${m}|kommen"`),
       ]) +
+      (k.an && this.d.licht ? gruppe('', [weiter('licht/' + m, 'Licht', this.lichtkurz(m))]) : '') +
       (k.an ? gruppe('Überwacht', [...da.map(zeile), weiter('dazu/' + m, 'Geräte hinzufügen', '').replace('weiter', 'weiter blau')], alle.some(([, s]) => IMMER.includes(s.art)) ? 'Rauch, Wasser, Gas und Manipulation werden immer überwacht.' : '') : '') +
       (k.name ? gruppe('', [aktion('Modus löschen', 'data-tu="modusweg"', 1)]) : '')];
+  }
+
+  // ---- Licht je Modus. In den Einstellungen steht es nur, wenn etwas eingestellt ist
+
+  licht(m) { return {...this.d.licht[m], ...this.d.einstellungen.modi[m].licht}; }
+
+  lichtkurz(m) {
+    const {aus, bis_auf: l, dunkel} = this.licht(m);
+    return l.length && dunkel === 'wechsel' ? 'Abwechselnd' : aus ? 'Alle aus' + (l.length ? ' bis auf ' + l.length : '') : l.length && dunkel === 'an' ? 'An bei Dunkelheit' : 'Nicht schalten';
+  }
+
+  s_licht(m) {
+    if (!this.d.einstellungen.modi[m] || !this.d.licht) return null;
+    const {aus, bis_auf: l, dunkel, bis} = this.licht(m), p = `data-pfad="modi|${m}|licht|`, name = n => this.d.auswahl.lichter.find(x => x.id === n)?.name || n;
+    const satz = {
+      nichts: aus ? 'Sie bleiben, wie sie sind.' : '',
+      an: 'Von Sonnenuntergang bis Sonnenaufgang. Wird es erst später dunkel, gehen sie dann an.',
+      wechsel: `Ab Sonnenuntergang ist immer ein anderes Licht an, unterschiedlich lange, bis ${bis} Uhr. Sonst sind sie aus. So wirkt das Zuhause bewohnt.`,
+    };
+    return ['Licht',
+      gruppe('', [schalter('Alle Lichter ausschalten', aus, p + 'aus"')], 'Sobald der Modus an ist. Wird der Alarm ausgeschaltet, bleibt das Licht, wie es gerade ist.') +
+      gruppe(aus ? 'Bis auf' : 'Ausgewählte Lichter', [...l.map(n => `<div class="zeile mit"><button type="button" class="rund" aria-label="${E(name(n))} entfernen" data-tu="lichtwahl" data-wert="${E(n)}">${kreis()}</button><span>${E(name(n))}</span></div>`),
+        weiter('lichtdazu/' + m, 'Lichter hinzufügen', '').replace('weiter', 'weiter blau')]) +
+      (l.length ? gruppe('Diese Lichter', [wahl('Wenn es dunkel ist', dunkel, [['nichts', 'Nicht schalten'], ['an', 'Einschalten'], ['wechsel', 'Abwechselnd an']], p + 'dunkel"'), dunkel === 'wechsel' && feld('Bis', bis, '', p + 'bis"', 'time')], satz[dunkel]) : '') +
+      gruppe('', [weiter('lichtnie', 'Nie schalten', this.d.einstellungen.licht.nie.length || '')], 'Gilt für alle Modi, zum Beispiel für Anzeigen an Geräten.')];
+  }
+
+  s_lichtdazu(m) {
+    if (!this.d.einstellungen.modi[m] || !this.d.licht) return null;
+    const {bis_auf: l} = this.licht(m), {nie} = this.d.einstellungen.licht;
+    return ['Lichter hinzufügen', gruppe('', this.d.auswahl.lichter.filter(x => !l.includes(x.id) && !nie.includes(x.id)).map(x => `<button type="button" class="zeile mit" data-tu="lichtwahl" data-wert="${E(x.id)}"><span class="rund">${kreis(1)}</span><span>${E(x.name)}</span></button>`)) || '<p class="fuss">Keine weiteren Lichter gefunden.</p>'];
+  }
+
+  async t_lichtwahl(n) {
+    const m = this.pfad.at(-1).split('/')[1], {bis_auf: l} = this.licht(m);
+    await this.setze(`modi|${m}|licht|bis_auf`, l.includes(n) ? l.filter(x => x !== n) : [...l, n]);
+  }
+
+  s_lichtnie() {
+    const {einstellungen: {licht}, auswahl: a} = this.d;
+    return ['Nie schalten', gruppe('', a.lichter.map(x => schalter(x.name, licht.nie.includes(x.id), `data-pfad="licht|nie" data-wert="${E(x.id)}"`)), 'Sentry lässt diese Lichter bei jedem Modus in Ruhe. Was unter „Bei Alarm“ ausgewählt ist, geht trotzdem an.')];
   }
 
   // Eigenen Modus anlegen oder umbenennen

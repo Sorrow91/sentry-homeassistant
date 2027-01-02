@@ -13,6 +13,7 @@ Alarmanlage für Home Assistant, komplett in der Oberfläche eingerichtet. Sie l
 - **Sensoren:** Fenster, Türen, Bewegung und Manipulation. Rauch, Wasser und Gas auch bei ausgeschaltetem Alarm
 - **Weniger Fehlalarme:** Ein Bewegungsmelder ist ein Hinweis, zwei sind ein Alarm. Pause, solange der Saugroboter fährt
 - **Bei Alarm:** Sirene, Licht und ein Kamerabild aufs Handy
+- **Licht je Modus:** alles aus bis auf ausgewählte Lichter. Sie gehen bei Dunkelheit an, auf Wunsch abwechselnd, damit das Zuhause im Urlaub bewohnt wirkt
 - **Mitteilungen** auch bei leerer Batterie oder stummem Sensor
 - **Codes** je Person, auf Wunsch mit Ablaufdatum
 - **Türschloss:** beim Auf- und Abschließen aus- und einschalten

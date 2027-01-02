@@ -2,6 +2,23 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.14.0] - 2027-01-02
+
+### Added
+
+- Each mode has a new "Licht" page. "Alle Lichter ausschalten" turns off all lights once the mode is active, except for the ones you select.
+- The selected lights can turn on from sunset to sunrise, or take turns at random intervals of 20 to 60 minutes until a set time, so the home looks occupied during vacations.
+- One minute after a mode becomes active, and one minute after the door lock is locked while a mode is active, Sentry Alarm checks the lights once. Selected lights that another automation turned off in the meantime turn back on, and lights that did not turn off are switched again.
+- The alarm entity has a new `controls_lights` attribute. It is `true` while the active mode turns off all lights itself, so automations such as "door locked, lights off" can skip their part.
+- "Nie schalten" excludes lights from all modes, for example status displays of appliances.
+
+### Notes
+
+- Lights are only switched when a mode becomes active, at sunset, and at sunrise, or when the next light takes its turn. Apart from the one-time check, changes made by hand in between are kept. Disarming leaves all lights as they are.
+- Light groups from deCONZ, Hue, and Home Assistant helpers are skipped when turning off all lights, because they would also turn off excluded lights. Their members are switched individually.
+- Sentry devices show the page with firmware 2.13.0 or later.
+- Before downgrading, turn off "Alle Lichter ausschalten", remove the selected lights in every mode, and clear "Nie schalten".
+
 ## [1.13.0] - 2027-01-02
 
 ### Added

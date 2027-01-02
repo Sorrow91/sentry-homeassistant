@@ -16,6 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import SentryEintrag
 from .core import ALARM, AN, AUS, GEHT, KOMMT
 from .entity import SentryEntitaet, abgelehnt
+from .lights import licht_geregelt
 
 _KANN = {
     "abwesend": Kann.ARM_AWAY,
@@ -77,6 +78,7 @@ class SentryAlarm(SentryEntitaet, AlarmControlPanelEntity):
         return {
             "arm_mode": self.anlage.ha_zustand(z.modus) if z.modus else None,
             "mode_name": self.anlage.modus_name(z.modus) if z.modus else None,
+            "controls_lights": licht_geregelt(self.anlage.einstellungen, z.modus) if z.modus else None,
             "delay": z.dauer if z.zustand in (GEHT, KOMMT) else None,
             "open_sensors": z.ausloeser or None,
             "bypassed_sensors": z.umgangen or None,

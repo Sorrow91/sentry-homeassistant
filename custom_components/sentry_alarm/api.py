@@ -20,7 +20,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from . import names
 from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_EIGENE, FIRMWARE_FARBE, FIRMWARE_MIN
 from .hub import Anlage
-from .settings import EIGENE_MAX
+from .settings import EIGENE_MAX, licht
 from .smoke import ist_melder
 
 _ART = {
@@ -254,6 +254,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
         # Ältere Integrationen kennen keine eigenen Modi, dann fehlt das hier
         "eigene_hoechstens": EIGENE_MAX,
         "ringfarbe": True,
+        "licht": {m: licht(e, m) for m in e["modi"]},
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
     }

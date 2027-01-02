@@ -142,7 +142,10 @@ class Tuerschloss:
         if neu:
             self._neu(n, neu.state)
         if n == self._a.einstellungen["schloss"]["entitaet"]:
+            vorher = self._zuletzt
             self._merke(neu.state if neu else None)
+            if vorher == "auf" and self._zuletzt == "zu":
+                self._a.lichter.abgeschlossen()
             # Erst nach dem Schalten, sonst sieht das Display kurz den alten Alarm
             self._a.schloss_bewegt()
 

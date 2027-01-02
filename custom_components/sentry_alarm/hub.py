@@ -30,6 +30,7 @@ from . import codes, names
 from .const import DOMAIN, EREIGNIS, HA_ZUSTAND, MODUS_NAME
 from .core import AUS, Ergebnis, Zentrale
 from .door import Tuerschloss
+from .lights import Lichter
 from .messages import Mitteilungen
 from .outputs import Ausgaben
 from .settings import EIGENE_ANGABEN, EIGENE_MAX, SCHEMA, aendere, ist_eigen
@@ -80,6 +81,7 @@ class Anlage:
         self._offen: dict[str, tuple[float, str]] = {}
         self.mitteilungen = Mitteilungen(self)
         self.ausgaben = Ausgaben(self)
+        self.lichter = Lichter(self)
         self.waechter = Waechter(self)
         self.rauchmelder = Rauchmelder(self)
         self.schloss = Tuerschloss(self)
@@ -104,6 +106,7 @@ class Anlage:
             self.pruefer.laden(stand.get("codes", {}))
             self._ungefragt.laden(stand.get("ungefragt", {}))
             self.ausgaben.laden(stand.get("ausgaben", {}))
+            self.lichter.laden(stand.get("lichter", {}))
             self.waechter.laden(stand.get("waechter", {}))
             self.mitteilungen.laden(stand.get("mitteilungen", {}))
         self._beobachte()
@@ -123,6 +126,7 @@ class Anlage:
         self._sensoren_ab = self._wecker = None
         self.schloss.stop()
         self.ausgaben.stop()
+        self.lichter.stop()
         await self._stand.async_save(self._stand_daten())
 
     async def _bereit(self, _hass: HomeAssistant) -> None:
@@ -164,7 +168,11 @@ class Anlage:
             )
 
     async def _async_sichere(self) -> None:
-        await self._speicher.async_save({"einstellungen": self.einstellungen, "buch": self.buch})
+        e = self.einstellungen
+        if not e["licht"]["nie"]:
+            # Ältere Versionen kennen das nicht und könnten die Datei sonst nicht lesen
+            e = {k: w for k, w in e.items() if k != "licht"}
+        await self._speicher.async_save({"einstellungen": e, "buch": self.buch})
 
     def _baue_konfig(self) -> None:
         e = self.einstellungen
@@ -509,6 +517,7 @@ class Anlage:
     def _geaendert(self) -> None:
         self._stelle_wecker()
         self.ausgaben.angleichen()
+        self.lichter.angleichen()
         self._sichere_stand()
         self._sage_bescheid()
 
@@ -516,6 +525,10 @@ class Anlage:
         """Ein neues Bild vom Alarm liegt bereit."""
         self._sichere_stand()
         self._sage_bescheid()
+
+    def licht_geschaltet(self) -> None:
+        """Nach einem Neustart soll es dort weitergehen."""
+        self._sichere_stand()
 
     def schloss_bewegt(self) -> None:
         """Das Türschloss hat eine neue Lage."""
@@ -544,6 +557,7 @@ class Anlage:
             "codes": self.pruefer.stand(),
             "ungefragt": self._ungefragt.stand(),
             "ausgaben": self.ausgaben.stand(),
+            "lichter": self.lichter.stand(),
             "waechter": self.waechter.stand(),
             "mitteilungen": self.mitteilungen.stand(),
         }
