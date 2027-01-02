@@ -160,7 +160,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "bewegung_unklar": mit(("bewegung",), "unklar"),
         "modi": [m for m in a.modi if a.einstellungen["modi"][m]["an"]],
         "offen_fuer": {m: namen(z.offen_fuer(m)) for m in a.modi},
-        "eigene": {m: {x: k[x] for x in ("name", "symbol", "farbe") if x in k} for m, k in a.eigene.items()},
+        "eigene": {m: {x: k[x] for x in ("name", "symbol", "wie", "farbe") if x in k} for m, k in a.eigene.items()},
         "code_ein": a.code_noetig("einschalten"),
         "code_aus": a.code_noetig("ausschalten"),
         "gesperrt": a.pruefer.gesperrt,

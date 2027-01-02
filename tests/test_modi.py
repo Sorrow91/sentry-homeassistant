@@ -30,7 +30,7 @@ async def test_uebernimmt_sensoren_und_zeiten(h) -> None:  # noqa: F811
     assert {n for n, s in e["sensoren"].items() if m in s["modi"]} == {KUECHE, TUER, FLUR}
     d = await api.async_daten(h.a)
     assert d["zustand"]["modi"][-1] == m
-    assert d["zustand"]["eigene"] == {m: {"name": "Hund", "symbol": "dog"}}
+    assert d["zustand"]["eigene"] == {m: {"name": "Hund", "symbol": "dog", "wie": "abwesend"}}
     assert d["eigene_hoechstens"] == 4
 
 
@@ -177,7 +177,7 @@ async def test_geraet_bekommt_eigene_modi_nur_mit_passender_firmware(g) -> None:
     for version, kennt in (("2.9.0", False), ("", False), ("2.10.0", True)):
         g.version = version
         s = g._stand()
-        assert (m in s["modi"], s["eigene"] == [{"id": m, "name": "Hund", "symbol": "dog"}]) == (kennt, kennt)
+        assert (m in s["modi"], s["eigene"] == [{"id": m, "name": "Hund", "symbol": "dog", "wie": "abwesend"}]) == (kennt, kennt)
     await g._ereignis(f"scharf_{m}", 0, "")
     s = g._stand()
     assert (s["zustand"], s["modus"]) == ("armed_away", m)
@@ -189,11 +189,16 @@ async def test_ringfarbe(h) -> None:  # noqa: F811
     m = await lege_an(h, farbe=113)
     k = lambda: h.a.einstellungen["modi"][m]  # noqa: E731
     d = await api.async_daten(h.a)
-    assert d["zustand"]["eigene"] == {m: {"name": "Hund", "symbol": "dog", "farbe": 113}}
+    assert d["zustand"]["eigene"] == {m: {"name": "Hund", "symbol": "dog", "wie": "abwesend", "farbe": 113}}
     assert d["ringfarbe"] is True
     # Die Seite am Gerät mit älterer Firmware schickt keine Farbe mit
     await api.async_befehl(h.a, "modus", {**HUND, "id": m, "name": "Bello"})
     assert (k()["name"], k()["farbe"]) == ("Bello", 113)
+    # So ändert sie die Seite „Farben der Modi“ am Gerät
+    await api.async_befehl(h.a, "aendere", {"teil": {"modi": {m: {"farbe": 20}}}})
+    assert (k()["name"], k()["farbe"]) == ("Bello", 20)
+    await api.async_befehl(h.a, "aendere", {"teil": {"modi": {m: {"farbe": None}}}})
+    assert k()["name"] == "Bello" and "farbe" not in k()
     await api.async_befehl(h.a, "modus", {**HUND, "id": m, "farbe": None})
     assert "farbe" not in k()
     for falsch in (-1, 181, "rot", 1.5):

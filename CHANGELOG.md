@@ -2,6 +2,16 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.13.0] - 2027-01-02
+
+### Added
+
+- Sentry devices list every enabled mode under "Farben der Modi", including Urlaub and custom modes. The color of a custom mode can be changed there as well. It requires a personal code because it is stored in Home Assistant.
+
+### Notes
+
+- Requires firmware 2.12.0 or later on the device. With older firmware, colors of custom modes are still set under "Name und Symbol".
+
 ## [1.12.0] - 2027-01-02
 
 ### Added
