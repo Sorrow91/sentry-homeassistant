@@ -18,7 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import names
-from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_EIGENE, FIRMWARE_MIN
+from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_EIGENE, FIRMWARE_FARBE, FIRMWARE_MIN
 from .hub import Anlage
 from .settings import EIGENE_MAX
 from .smoke import ist_melder
@@ -160,7 +160,7 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "bewegung_unklar": mit(("bewegung",), "unklar"),
         "modi": [m for m in a.modi if a.einstellungen["modi"][m]["an"]],
         "offen_fuer": {m: namen(z.offen_fuer(m)) for m in a.modi},
-        "eigene": {m: {"name": k["name"], "symbol": k["symbol"]} for m, k in a.eigene.items()},
+        "eigene": {m: {x: k[x] for x in ("name", "symbol", "farbe") if x in k} for m, k in a.eigene.items()},
         "code_ein": a.code_noetig("einschalten"),
         "code_aus": a.code_noetig("ausschalten"),
         "gesperrt": a.pruefer.gesperrt,
@@ -196,6 +196,7 @@ def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
                     "version": version,
                     "braucht": braucht(version, FIRMWARE_MIN),
                     "fuer_eigene": braucht(version, FIRMWARE_EIGENE),
+                    "fuer_farbe": braucht(version, FIRMWARE_FARBE),
                 }
             )
     return liste
@@ -252,6 +253,7 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
         "geraete": _geraete(a.hass),
         # Ältere Integrationen kennen keine eigenen Modi, dann fehlt das hier
         "eigene_hoechstens": EIGENE_MAX,
+        "ringfarbe": True,
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
     }

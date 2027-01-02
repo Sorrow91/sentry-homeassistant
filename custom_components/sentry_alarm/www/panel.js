@@ -100,7 +100,18 @@ nav [aria-current=true]{color:var(--text);font-weight:600}
 :host(:not([schmal])) nav button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 14px;font-size:16px;color:var(--text)}
 :host(:not([schmal])) nav [aria-current=true]{background:var(--feld)}
 :host(:not([schmal])) main{width:100%;max-width:600px;padding:40px 20px}
-@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+/* Farben des LED-Rings, wie auf der Einstellungsseite des Geräts */
+.farben{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 0;padding:10px 8px}
+.farben button{display:grid;justify-items:center;gap:8px;padding:8px 0 6px;border-radius:10px;font-size:13px;color:var(--leise)}
+.farben i{width:46px;height:46px}
+.farben [aria-pressed=true]{color:var(--text);font-weight:600}
+.farben [aria-pressed=true] i{outline:3px solid var(--voll);outline-offset:3px}
+.farbbalken{position:relative;height:52px;border-radius:18px;touch-action:pan-y;cursor:ew-resize;user-select:none;-webkit-user-select:none}
+.farbbalken input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.farbbalken i{position:absolute;top:4px;left:calc(26px + (100% - 52px)*var(--p));width:44px;height:44px;margin-left:-22px;border-radius:50%;background:var(--f);border:4px solid #fff;box-shadow:0 1px 6px rgba(0,0,0,.4);pointer-events:none}
+.farbbalken:focus-within{outline:3px solid var(--blau);outline-offset:2px}
+.farben i{border-radius:50%;background:var(--f);box-shadow:inset 0 0 0 1px rgba(120,120,128,.35)}`;
 
 const BEREICHE = [
   ['uebersicht', 'Übersicht', '<path d="M4 11l8-7 8 7v9h-5.5v-6h-5v6H4z"/>'],

@@ -46,6 +46,8 @@ EIGENE_ANGABEN = {
     vol.Required("name"): _name,
     vol.Required("symbol"): vol.In(SYMBOLE),
     vol.Required("wie"): vol.In(WIE),
+    # Wie in der Firmware: 0 bis 179 ist der Farbkreis, 180 Weiß. Ohne gilt die Farbe des ähnlichen Modus
+    vol.Optional("farbe"): vol.Any(None, vol.All(int, vol.Range(0, 180))),
 }
 
 # Alarm und Gefahr kommen immer, der Rest ist wählbar
@@ -151,6 +153,9 @@ def _passt_zusammen(e: dict[str, Any]) -> dict[str, Any]:
     """Gelöschte eigene Modi bleiben nirgends stehen."""
     if sum(map(ist_eigen, e["modi"])) > EIGENE_MAX:
         raise vol.Invalid("zu viele eigene Modi")
+    for k in e["modi"].values():
+        if k.get("farbe", 0) is None:
+            del k["farbe"]
     for s in e["sensoren"].values():
         s["modi"] = [m for m in s["modi"] if m in e["modi"]]
     if e["schloss"]["gehen"] not in e["modi"]:

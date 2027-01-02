@@ -47,6 +47,20 @@ export const SYMBOLE = {
   'heart': ['Herz', 'M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z'],
   'star': ['Stern', 'M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z'],
 };
+// Farben des LED-Rings, gerechnet wie ringfarbe() in der Firmware: 0 bis 179 ist der Farbkreis in Stufen von 2 Grad ab Rot, 180 ist Weiß
+export const FARBEN = [['Rot', 0], ['Orange', 12], ['Gelb', 21], ['Türkis', 88], ['Blau', 113], ['Violett', 133], ['Pink', 167], ['Weiß', 180]];
+export const ringfarbe = w => {
+  const c = w < 180 ? [0, 1, 2].map(i => { const x = Math.abs(w / 30 - 2 * i); return Math.max(0, Math.min(1, 2 - Math.min(x, 6 - x))); }) : [1, .863, .667], k = Math.min(1, 1.5 / (c[0] + c[1] + c[2]));
+  return c.map(x => x * k);
+};
+// So sieht das Licht auf einem Bildschirm etwa aus
+export const tupfer = w => w > 179 ? '#fff' : 'rgb(' + ringfarbe(w).map(x => Math.round(45 + 205 * Math.sqrt(x))) + ')';
+// So zeigt es auch das Schloss am Display
+export const schlossfarbe = w => w ? tupfer(w) : '#ff453a';
+// Hintergrund des Farbbalkens, passend zum Knopf darauf
+export const FARBVERLAUF = `linear-gradient(90deg,${Array.from({length: 25}, (_, i) => `${tupfer(i * 7.5 % 180)} calc(26px + (100% - 52px)*${i / 24})`)})`;
+// Wer Grün wählt, kann den Modus mit „Alarm aus“ verwechseln
+export const GRUENLICH = w => w > 34 && w < 81 ? 'Grün ist das Schloss auch bei ausgeschaltetem Alarm.' : '';
 const symbol = (n, g) => `<svg class="sym" style="width:${g}px;height:${g}px;flex:none;fill:currentColor;stroke:none" viewBox="0 0 24 24" aria-hidden="true"><path d="${SYMBOLE[n]?.[1] || ''}"/></svg>`;
 const SAUGER = {saugt: 'Saugt', zurueck: 'Fährt zurück', laedt: 'Lädt', station: 'In der Station', pause: 'Pause', steht: 'Steht', stoerung: 'Störung', unklar: 'Nicht erreichbar'};
 const dauer = s => !s ? 'Sofort' : s < 120 || s % 60 ? s + ' s' : s / 60 + ' min';
@@ -87,13 +101,26 @@ export class Seiten {
     this.laufend = 0;
     wohin.addEventListener('click', e => this.klick(e));
     wohin.addEventListener('change', e => this.geaendert(e));
+    // Ziehen am Farbbalken. Neu gezeichnet wird dabei nicht, sonst reißt die Bewegung ab
+    const ton = e => {
+      const r = this.balken.getBoundingClientRect();
+      this.farbig(Math.round(Math.max(0, Math.min(1, (e.clientX - r.left - 26) / (r.width - 52))) * 179));
+    };
+    wohin.addEventListener('pointerdown', e => {
+      if (!(this.balken = e.target.closest('.farbbalken[data-farbe]'))) return;
+      this.balken.setPointerCapture(e.pointerId);
+      ton(e);
+    });
+    wohin.addEventListener('pointermove', e => { if (this.balken) ton(e); });
+    for (const was of ['pointerup', 'pointercancel']) wohin.addEventListener(was, () => { this.balken = null; });
+    wohin.addEventListener('input', e => { if (e.target.matches('.farbbalken[data-farbe] input')) this.farbig(+e.target.value); });
     wohin.addEventListener('input', e => { if ('zaehlt' in e.target.dataset) e.target.parentNode.querySelector('.zahl').textContent = `${e.target.value.length} / ${NAME_MAX}`; });
   }
 
   zeige(daten) {
     if (this.laufend) return;
     this.d = this.sicher = daten;
-    if (!this.ort.contains(this.tippt())) this.male();
+    if (!this.balken && !this.ort.contains(this.tippt())) this.male();
   }
 
   // Beim Tippen nicht neu zeichnen, sonst springt das Feld weg
@@ -104,6 +131,12 @@ export class Seiten {
 
   gehe(seite) {
     this.pfad.push(seite);
+    this.entwurf = {};
+    this.wechsel();
+  }
+
+  ersetze(seite) {
+    this.pfad[this.pfad.length - 1] = seite;
     this.entwurf = {};
     this.wechsel();
   }
@@ -286,7 +319,8 @@ export class Seiten {
     return [neu ? 'Eigener Modus' : 'Name und Symbol',
       gruppe('', [`<label class="zeile"><span>Name</span><input class="wert" type="text" value="${E(x.name)}" placeholder="Erforderlich" autocomplete="off" maxlength="${NAME_MAX}" data-entwurf="name" data-zaehlt><small class="zahl" style="flex:none;color:var(--leise)">${x.name.length} / ${NAME_MAX}</small></label>`]) +
       `<div class="gruppe"><h2>Symbol</h2><div class="karte" role="group" aria-label="Symbol" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:12px">${Object.entries(SYMBOLE).map(([n, [titel]]) => `<button type="button" aria-label="${titel}" aria-pressed="${n === x.symbol}" data-tu="symbol" data-wert="${n}" style="display:grid;place-items:center;aspect-ratio:1;border-radius:12px;${n === x.symbol ? 'background:var(--voll);color:var(--aufvoll)' : ''}">${symbol(n, 28)}</button>`).join('')}</div></div>` +
-      gruppe('', [wahl('Ähnlich wie', x.wie, wie.map(w => [w, MODI[w]]), 'data-entwurf="wie" data-neu')], (neu ? 'Übernimmt Sensoren und Zeiten, danach frei änderbar. ' : 'Sensoren und Zeiten bleiben, wie sie sind. ') + `Apple Home zeigt den Modus als „${MODI[x.wie]}“, der LED-Ring nimmt dessen Farbe.` + (zuAlt ? ` Am Display von Sentry erscheint er ab Firmware ${zuAlt.fuer_eigene}.` : '')) +
+      gruppe('', [wahl('Ähnlich wie', x.wie, wie.map(w => [w, MODI[w]]), 'data-entwurf="wie" data-neu')], (neu ? 'Übernimmt Sensoren und Zeiten, danach frei änderbar. ' : 'Sensoren und Zeiten bleiben, wie sie sind. ') + `Apple Home zeigt den Modus als „${MODI[x.wie]}“${this.d.ringfarbe ? '' : ', der LED-Ring nimmt dessen Farbe'}.` + (zuAlt ? ` Am Display von Sentry erscheint er ab Firmware ${zuAlt.fuer_eigene}.` : '')) +
+      (this.d.ringfarbe ? this.farbwahl(x.farbe ?? null, x.wie, !zuAlt && (this.d.geraete || []).find(g => g.fuer_farbe)) : '') +
       `<button type="button" class="haupt" data-tu="modus" data-wert="${E(m)}">${neu ? 'Hinzufügen' : 'Sichern'}</button>`];
   }
 
@@ -475,6 +509,32 @@ export class Seiten {
 
   // ---- Knöpfe
 
+  // Ältere Integrationen kennen keine eigene Farbe, dann fehlt „ringfarbe“ in den Daten
+  farbwahl(w, wie, zuAlt) {
+    const an = w !== null, ab = zuAlt ? ` Am Sentry ab Firmware ${zuAlt.fuer_farbe}.` : '';
+    return `<div class="gruppe"><div class="karte">${schalter('Eigene Ringfarbe', an, 'data-tu="farbean"')}${an ? `<div class="farben" role="group" aria-label="Farbe">${FARBEN.map(([n, x]) => `<button type="button" aria-pressed="${x === w}" data-tu="farbe" data-wert="${x}"><i style="--f:${tupfer(x)}"></i>${n}</button>`).join('')}</div>` +
+      `<div class="farbbalken" data-farbe style="margin:2px 16px 16px;background:${FARBVERLAUF};--f:${tupfer(w)};--p:${w / 179}"><i${w > 179 ? ' hidden' : ''}></i><input type="range" min="0" max="179" value="${w}" aria-label="Farbton"></div>` : ''}</div>` +
+      `<p class="fuss" data-gruen>${an ? this.farbtext(w) : `Der LED-Ring nimmt die Farbe von „${MODI[wie]}“.`}</p>${ab && an ? `<p class="fuss">${ab.trim()}</p>` : ''}</div>`;
+  }
+  farbtext(w) { return GRUENLICH(w) || 'Gilt für den LED-Ring, das Schloss am Display und die Karte.'; }
+  farbig(w) {
+    const b = this.ort.querySelector('.farbbalken[data-farbe]');
+    this.entwurf.farbe = w;
+    b.style.setProperty('--f', tupfer(w));
+    b.style.setProperty('--p', w / 179);
+    b.querySelector('i').hidden = w > 179;
+    b.querySelector('input').value = w;
+    for (const k of this.ort.querySelectorAll('[data-tu=farbe]')) k.setAttribute('aria-pressed', +k.dataset.wert === w);
+    this.ort.querySelector('[data-gruen]').textContent = this.farbtext(w);
+  }
+  t_farbe(w) { this.farbig(+w); }
+  t_farbean(_, k) {
+    this.merke();
+    this.entwurf.farbe = k.getAttribute('aria-checked') === 'true' ? null : 113;
+    this.male();
+    this.ort.querySelector('[data-tu=farbean]').focus({preventScroll: true});
+  }
+
   async t_neu(id) { await this.tu('sensor_neu', {id}); }
   async t_dazu(id) { await this.tu('sensor_neu', {id, modus: this.pfad.at(-1).split('/')[1]}); }
   async t_weg(id) { await this.tu('aendere', {teil: {sensoren: {[id]: null}}}); }
@@ -486,16 +546,14 @@ export class Seiten {
   }
   async t_modus(id) {
     this.merke();
-    const alt = this.d.einstellungen.modi[id], {name, wie, symbol = alt?.symbol} = this.entwurf;
+    const alt = this.d.einstellungen.modi[id], {name, wie, symbol = alt?.symbol, farbe} = this.entwurf;
     if (!name?.trim()) return this.sage('Es fehlt ein Name.');
     if (!symbol) return this.sage('Es fehlt ein Symbol.');
-    const r = await this.tu('modus', {...(alt && {id}), name, symbol, wie});
+    const r = await this.tu('modus', {...(alt && {id}), name, symbol, wie, ...(farbe !== undefined && {farbe})});
     if (!r) return;
     if (alt) return this.zurueck();
     // Gleich zu den Sensoren, zurück geht es dann zur Übersicht der Modi
-    this.pfad[this.pfad.length - 1] = 'modus/' + r.id;
-    this.entwurf = {};
-    this.wechsel();
+    this.ersetze('modus/' + r.id);
   }
   async t_modusweg() { await this.tu('modus_weg', {id: this.pfad.at(-1).split('/')[1]}); }
   async t_test() { await this.tu('test', {}); }

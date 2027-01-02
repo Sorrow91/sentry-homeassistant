@@ -30,6 +30,8 @@ SYMBOLE = (
 )  # fmt: skip
 # Ältere Firmware zeigt für unbekannte Modi „Abwesend“, sie erfährt nichts davon
 FIRMWARE_EIGENE = "2.10.0"
+# Ab hier leuchtet ein eigener Modus in seiner eigenen Farbe
+FIRMWARE_FARBE = "2.11.0"
 
 # Mit älterer Firmware läuft der Alarm, auf der Einstellungsseite des Geräts können aber Seiten fehlen
 FIRMWARE_MIN = "2.3.0"

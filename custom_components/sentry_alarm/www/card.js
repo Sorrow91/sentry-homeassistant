@@ -205,19 +205,28 @@ export class SentryKarte extends HTMLElement {
     if (z.zustand === 'aus') return ['#30d158', SCHLOSS('#30d158', 0) + T(-4, 72, 600, '#fff', 'Aus') + T(62, 28, 500, this.hinweis ? '#ffbe28' : LEISE, this.hinweis || 'Antippen zum Einschalten') + this.leiste() + flaeche('ein')];
     if (z.zustand === 'geht') return ['#000', this.bogen('#ff9f0a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, this.name(z.modus)) + knopf(104, 'Abbrechen', 'aus', 230)];
     if (z.zustand === 'kommt') return ['#000', this.bogen('#ff453a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, z.ausloeser[0] || '') + knopf(104, 'Ausschalten', 'aus', 230)];
-    if (this.seite === 'fragen') return ['#ff453a', SCHLOSS('#ff453a', 1) + T(-14, passend(this.name(z.modus), 60, 380), 600, '#fff', this.name(z.modus)) + knopf(70, 'Ausschalten', 'aus', 250) + knopf(148, 'Zurück', 'zurueck', 170)];
-    return ['#ff453a', SCHLOSS('#ff453a', 1) + T(2, passend(this.name(z.modus), 68, 400), 600, '#fff', this.name(z.modus)) + (z.umgangen.length ? T(66, 28, 500, '#ffbe28', z.umgangen.length > 1 ? z.umgangen.length + ' offen' : z.umgangen[0] + ' offen') : '') + this.leiste() + flaeche('aus')];
+    if (this.seite === 'fragen') return [this.farbe(z.modus), SCHLOSS(this.farbe(z.modus), 1) + T(-14, passend(this.name(z.modus), 60, 380), 600, '#fff', this.name(z.modus)) + knopf(70, 'Ausschalten', 'aus', 250) + knopf(148, 'Zurück', 'zurueck', 170)];
+    return [this.farbe(z.modus), SCHLOSS(this.farbe(z.modus), 1) + T(2, passend(this.name(z.modus), 68, 400), 600, '#fff', this.name(z.modus)) + (z.umgangen.length ? T(66, 28, 500, '#ffbe28', z.umgangen.length > 1 ? z.umgangen.length + ' offen' : z.umgangen[0] + ' offen') : '') + this.leiste() + flaeche('aus')];
   }
 
   name(m) { return NAMEN[m] || this.z.eigene?.[m]?.name || 'An'; }
 
+  // Symbole und Farben der eigenen Modi. Wer keine hat, lädt sie nicht
+  hole() { if (!this.seiten) import('./pages.js' + new URL(import.meta.url).search).then(m => { this.seiten = m; this.male(); }).catch(() => {}); }
+  farbe(m) {
+    const w = this.z.eigene?.[m]?.farbe;
+    if (w === undefined) return '#ff453a';
+    this.hole();
+    return this.seiten?.schlossfarbe(w) || '#ff453a';
+  }
+
   // Ab fünf Modi in zwei Spalten, mit Zeichen und gelbem Punkt für „noch etwas offen“
   kacheln() {
     const {modi, eigene, offen_fuer} = this.z, reihen = Math.ceil(modi.length / 2), h = reihen > 3 ? 72 : 92;
-    if (!this.symbole) import('./pages.js' + new URL(import.meta.url).search).then(m => { this.symbole = m.SYMBOLE; this.male(); }).catch(() => {});
+    this.hole();
     return modi.map((m, i) => {
       const x = i === modi.length - 1 && i % 2 === 0 ? 0 : i % 2 ? 82 : -82, y = (Math.floor(i / 2) - (reihen - 1) / 2) * h;
-      const offen = offen_fuer[m].length, bild = MODUSBILD[m] || this.symbole?.[eigene[m]?.symbol]?.[1] || '', name = this.name(m);
+      const offen = offen_fuer[m].length, bild = MODUSBILD[m] || this.seiten?.SYMBOLE[eigene[m]?.symbol]?.[1] || '', name = this.name(m);
       return `<g class="k" role="button" tabindex="0" data-tu="${m}" aria-label="${E(name)}${offen ? ', ' + offen + ' offen' : ''}"><rect x="${x - 77}" y="${y - h / 2 + 4}" width="154" height="${h - 8}" rx="22" fill="#2c2c2e"/><path transform="translate(${x - 16} ${y - h / 2 + 9}) scale(1.333)" d="${bild}" fill="#fff"/>${offen ? `<circle cx="${x + 30}" cy="${y - h / 2 + 18}" r="6" fill="#ffbe28"/>` : ''}<text x="${x}" y="${y + h / 2 - 20}" font-size="${passend(name, 23, 138)}" font-weight="600" fill="#fff">${E(name)}</text></g>`;
     }).join('');
   }

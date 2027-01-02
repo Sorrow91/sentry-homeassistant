@@ -183,3 +183,21 @@ async def test_geraet_bekommt_eigene_modi_nur_mit_passender_firmware(g) -> None:
     assert (s["zustand"], s["modus"]) == ("armed_away", m)
     g.version = "2.9.0"
     assert (g._stand()["zustand"], g._stand()["modus"]) == ("armed_away", "")
+
+
+async def test_ringfarbe(h) -> None:  # noqa: F811
+    m = await lege_an(h, farbe=113)
+    k = lambda: h.a.einstellungen["modi"][m]  # noqa: E731
+    d = await api.async_daten(h.a)
+    assert d["zustand"]["eigene"] == {m: {"name": "Hund", "symbol": "dog", "farbe": 113}}
+    assert d["ringfarbe"] is True
+    # Die Seite am Gerät mit älterer Firmware schickt keine Farbe mit
+    await api.async_befehl(h.a, "modus", {**HUND, "id": m, "name": "Bello"})
+    assert (k()["name"], k()["farbe"]) == ("Bello", 113)
+    await api.async_befehl(h.a, "modus", {**HUND, "id": m, "farbe": None})
+    assert "farbe" not in k()
+    for falsch in (-1, 181, "rot", 1.5):
+        with pytest.raises(ServiceValidationError):
+            await api.async_befehl(h.a, "modus", {**HUND, "id": m, "farbe": falsch})
+    await api.async_befehl(h.a, "modus", {**HUND, "id": m, "farbe": 0})
+    assert k()["farbe"] == 0

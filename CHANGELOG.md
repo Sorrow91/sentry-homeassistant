@@ -2,6 +2,17 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] - 2027-01-02
+
+### Added
+
+- Custom modes can have their own color. Choose one of eight colors or any hue when creating a mode or later under "Name und Symbol". The LED ring, the lock on the display, and the dashboard card use it while the mode is active. Without its own color, a custom mode keeps the color of the mode it is based on.
+
+### Notes
+
+- Sentry devices show the color with firmware 2.11.0 or later.
+- Turn off "Eigene Ringfarbe" for all custom modes before downgrading to 1.11.0.
+
 ## [1.11.0] - 2027-01-02
 
 ### Added

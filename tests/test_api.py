@@ -41,10 +41,10 @@ async def test_batterie_des_geraets(h, art, wert, soll):
 async def test_gekoppelte_geraete(h, monkeypatch):
     e = SimpleNamespace(title="Flur", data={"art": "geraet"})
     monkeypatch.setattr(h.hass.config_entries, "async_entries", lambda _d: [SimpleNamespace(data={}), e])
-    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": False, "version": "", "braucht": "", "fuer_eigene": ""}]
+    assert (await api.async_daten(h.a))["geraete"] == [{"name": "Flur", "verbunden": False, "version": "", "braucht": "", "fuer_eigene": "", "fuer_farbe": ""}]
     e.runtime_data = SimpleNamespace(verbunden=True, version=FIRMWARE_MIN)
     assert (await api.async_daten(h.a))["geraete"] == [
-        {"name": "Flur", "verbunden": True, "version": FIRMWARE_MIN, "braucht": "", "fuer_eigene": "2.10.0"}
+        {"name": "Flur", "verbunden": True, "version": FIRMWARE_MIN, "braucht": "", "fuer_eigene": "2.10.0", "fuer_farbe": "2.11.0"}
     ]
 
 
