@@ -18,9 +18,9 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import names
-from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_MIN
-from .core import MODI
+from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_EIGENE, FIRMWARE_MIN
 from .hub import Anlage
+from .settings import EIGENE_MAX
 from .smoke import ist_melder
 
 _ART = {
@@ -67,7 +67,7 @@ def auswahl_sensoren(a: Anlage) -> list[dict[str, str]]:
 async def async_sensoren_neu(a: Anlage, ids: list[str], modus: str | None = None) -> None:
     """Sensoren mit passenden Vorgaben aufnehmen, auf Wunsch nur für einen Modus."""
     if ids:
-        nur = {"modi": [vol.In(MODI)(modus)]} if modus else {}
+        nur = {"modi": [vol.In(a.modi)(modus)]} if modus else {}
         await a.async_aendere({"sensoren": {n: _vorgabe(a, n) | nur for n in ids}})
 
 
@@ -158,8 +158,9 @@ def zustand(a: Anlage) -> dict[str, Any]:
         "bewegung": mit(("bewegung",), "offen"),
         "unklar": mit(("fenster", "tuer", "sonstige"), "unklar"),
         "bewegung_unklar": mit(("bewegung",), "unklar"),
-        "modi": [m for m in MODI if a.einstellungen["modi"][m]["an"]],
-        "offen_fuer": {m: namen(z.offen_fuer(m)) for m in MODI},
+        "modi": [m for m in a.modi if a.einstellungen["modi"][m]["an"]],
+        "offen_fuer": {m: namen(z.offen_fuer(m)) for m in a.modi},
+        "eigene": {m: {"name": k["name"], "symbol": k["symbol"]} for m, k in a.eigene.items()},
         "code_ein": a.code_noetig("einschalten"),
         "code_aus": a.code_noetig("ausschalten"),
         "gesperrt": a.pruefer.gesperrt,
@@ -194,6 +195,7 @@ def _geraete(hass: HomeAssistant) -> list[dict[str, Any]]:
                     "verbunden": bool(g and g.verbunden),
                     "version": version,
                     "braucht": braucht(version, FIRMWARE_MIN),
+                    "fuer_eigene": braucht(version, FIRMWARE_EIGENE),
                 }
             )
     return liste
@@ -248,6 +250,8 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
             for n in e["sensoren"]
         },
         "geraete": _geraete(a.hass),
+        # Ältere Integrationen kennen keine eigenen Modi, dann fehlt das hier
+        "eigene_hoechstens": EIGENE_MAX,
         "auswahl": _auswahl(a),
         "nuki": a.schloss.nuki_kennung(e["schloss"]["entitaet"]) is not None,
     }
@@ -257,11 +261,17 @@ async def async_daten(a: Anlage) -> dict[str, Any]:
     return {**d, "einstellungen": {**e, "sensoren": {n: e["sensoren"][n] for n in folge}}, "herkunft": herkunft}
 
 
+def _mit_bewegung(a: Anlage) -> list[str]:
+    """Ein neuer Melder soll in einem eigenen Modus ohne Bewegung, etwa für den Hund, keinen Alarm auslösen."""
+    melder = [s["modi"] for s in a.einstellungen["sensoren"].values() if s["art"] == "bewegung"]
+    return ["abwesend", "urlaub", *(m for m in a.eigene if any(m in modi for modi in melder))]
+
+
 def _vorgabe(a: Anlage, entitaet: str) -> dict[str, Any]:
     art = _art(a.hass.states.get(entitaet)) or "sonstige"
     return {
         "art": art,
-        "modi": ["abwesend", "urlaub"] if art == "bewegung" else list(MODI),
+        "modi": _mit_bewegung(a) if art == "bewegung" else a.modi,
         "sofort": art != "tuer",
         "umgehen": art != "tuer",
     }
@@ -295,6 +305,10 @@ async def async_befehl(a: Anlage, was: str, daten: dict[str, Any]) -> dict[str, 
             return {"id": (await a.async_person(p))["id"]}
         elif was == "person_weg":
             await a.async_person_weg(daten["id"])
+        elif was == "modus":
+            return {"id": await a.async_modus(daten)}
+        elif was == "modus_weg":
+            await a.async_modus_weg(daten["id"])
         elif was == "test":
             await a.mitteilungen.async_test()
         else:
@@ -392,7 +406,7 @@ async def _ws_befehl(hass: HomeAssistant, verbindung: Any, msg: dict[str, Any]) 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/schalten",
-        vol.Optional("modus"): vol.Any(None, vol.In(MODI)),
+        vol.Optional("modus"): vol.Any(None, str),
         vol.Optional("code"): vol.Any(None, str),
     }
 )

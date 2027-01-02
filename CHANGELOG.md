@@ -2,6 +2,21 @@
 
 All notable changes to Sentry Alarm are documented in this file. The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] - 2027-01-02
+
+### Added
+
+- Custom modes: up to four additional modes with a name of up to 12 characters and one of 24 symbols. A new mode copies the sensors and delays of Abwesend, Zuhause, or Nacht and can be adjusted independently afterwards.
+- Each custom mode has its own button entity, so automations and dashboards can arm it. If a code is required for arming, the button is rejected.
+- The alarm entity has a new `mode_name` attribute with the name of the active mode.
+- The dashboard card shows more than four modes in two columns with symbols. A yellow dot marks modes with open sensors.
+
+### Notes
+
+- Home Assistant and Apple Home only support fixed alarm states. They show a custom mode as the mode it is based on.
+- Sentry devices show custom modes with firmware 2.10.0 or later.
+- Delete all custom modes before downgrading to an earlier version.
+
 ## [1.10.3] - 2027-01-01
 
 ### Fixed

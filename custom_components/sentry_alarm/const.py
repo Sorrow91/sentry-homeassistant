@@ -19,5 +19,17 @@ HA_ZUSTAND = {
 }
 MODUS_NAME = {"abwesend": "Abwesend", "zuhause": "Zuhause", "nacht": "Nacht", "urlaub": "Urlaub"}
 
+# Eigene Modi kennt Home Assistant nicht, Apple Home auch nicht. Dort gelten sie als einer von diesen
+WIE = ("abwesend", "zuhause", "nacht")
+# Namen aus den Material Design Icons. Formen stehen in www/pages.js, am Display in arming.cpp und sentry.yaml
+SYMBOLE = (
+    "dog", "cat", "baby-carriage", "account-group", "human-cane", "broom",
+    "hammer-wrench", "laptop", "school", "bed", "sofa", "television",
+    "silverware-fork-knife", "party-popper", "grill", "flower", "pool", "white-balance-sunny",
+    "dumbbell", "run", "car", "key", "heart", "star",
+)  # fmt: skip
+# Ältere Firmware zeigt für unbekannte Modi „Abwesend“, sie erfährt nichts davon
+FIRMWARE_EIGENE = "2.10.0"
+
 # Mit älterer Firmware läuft der Alarm, auf der Einstellungsseite des Geräts können aber Seiten fehlen
 FIRMWARE_MIN = "2.3.0"

@@ -16,7 +16,7 @@ from .hub import Anlage
 
 type SentryEintrag = ConfigEntry[Anlage | Geraet]
 
-PLATTFORMEN = [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR]
+PLATTFORMEN = [Platform.ALARM_CONTROL_PANEL, Platform.BINARY_SENSOR, Platform.BUTTON]
 PLATTFORMEN_GERAET = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,

@@ -3,7 +3,7 @@
 
 const E = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const PFEIL = '<svg class="pf" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
-const MODI = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'};
+const MODI = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'}, WIE = ['abwesend', 'zuhause', 'nacht'], NAME_MAX = 12;
 const ARTEN = {fenster: 'Fenster', tuer: 'Tür', bewegung: 'Bewegung', rauch: 'Rauch', wasser: 'Wasser', gas: 'Gas', manipulation: 'Manipulation', sonstige: 'Sonstige'};
 const GRUPPEN = [['Türen', ['tuer']], ['Fenster', ['fenster', 'sonstige']], ['Bewegung', ['bewegung']], ['Rauch, Wasser, Gas', ['rauch', 'wasser', 'gas']], ['Manipulation', ['manipulation']]];
 // Was je Modus wählbar ist. Der Rest wird immer überwacht
@@ -20,6 +20,34 @@ const ZEICHEN = {
   schloss: '<path d="M6 21V4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21M3.5 21h17"/><circle cx="14.5" cy="12.5" r="1"/>',
   codes: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
 };
+// Symbole für eigene Modi: Material Design Icons (Apache 2.0). Reihenfolge wie in der Auswahl, dieselben stehen in const.py
+export const SYMBOLE = {
+  'dog': ['Hund', 'M18,4C16.29,4 15.25,4.33 14.65,4.61C13.88,4.23 13,4 12,4C11,4 10.12,4.23 9.35,4.61C8.75,4.33 7.71,4 6,4C3,4 1,12 1,14C1,14.83 2.32,15.59 4.14,15.9C4.78,18.14 7.8,19.85 11.5,20V15.72C10.91,15.35 10,14.68 10,14C10,13 12,13 12,13C12,13 14,13 14,14C14,14.68 13.09,15.35 12.5,15.72V20C16.2,19.85 19.22,18.14 19.86,15.9C21.68,15.59 23,14.83 23,14C23,12 21,4 18,4M4.15,13.87C3.65,13.75 3.26,13.61 3,13.5C3.25,10.73 5.2,6.4 6.05,6C6.59,6 7,6.06 7.37,6.11C5.27,8.42 4.44,12.04 4.15,13.87M9,12A1,1 0 0,1 8,11C8,10.46 8.45,10 9,10A1,1 0 0,1 10,11C10,11.56 9.55,12 9,12M15,12A1,1 0 0,1 14,11C14,10.46 14.45,10 15,10A1,1 0 0,1 16,11C16,11.56 15.55,12 15,12M19.85,13.87C19.56,12.04 18.73,8.42 16.63,6.11C17,6.06 17.41,6 17.95,6C18.8,6.4 20.75,10.73 21,13.5C20.75,13.61 20.36,13.75 19.85,13.87Z'],
+  'cat': ['Katze', 'M12,8L10.67,8.09C9.81,7.07 7.4,4.5 5,4.5C5,4.5 3.03,7.46 4.96,11.41C4.41,12.24 4.07,12.67 4,13.66L2.07,13.95L2.28,14.93L4.04,14.67L4.18,15.38L2.61,16.32L3.08,17.21L4.53,16.32C5.68,18.76 8.59,20 12,20C15.41,20 18.32,18.76 19.47,16.32L20.92,17.21L21.39,16.32L19.82,15.38L19.96,14.67L21.72,14.93L21.93,13.95L20,13.66C19.93,12.67 19.59,12.24 19.04,11.41C20.97,7.46 19,4.5 19,4.5C16.6,4.5 14.19,7.07 13.33,8.09L12,8M9,11A1,1 0 0,1 10,12A1,1 0 0,1 9,13A1,1 0 0,1 8,12A1,1 0 0,1 9,11M15,11A1,1 0 0,1 16,12A1,1 0 0,1 15,13A1,1 0 0,1 14,12A1,1 0 0,1 15,11M11,14H13L12.3,15.39C12.5,16.03 13.06,16.5 13.75,16.5A1.5,1.5 0 0,0 15.25,15H15.75A2,2 0 0,1 13.75,17C13,17 12.35,16.59 12,16V16H12C11.65,16.59 11,17 10.25,17A2,2 0 0,1 8.25,15H8.75A1.5,1.5 0 0,0 10.25,16.5C10.94,16.5 11.5,16.03 11.7,15.39L11,14Z'],
+  'baby-carriage': ['Baby', 'M13,2V10H21A8,8 0 0,0 13,2M19.32,15.89C20.37,14.54 21,12.84 21,11H6.44L5.5,9H2V11H4.22C4.22,11 6.11,15.07 6.34,15.42C5.24,16 4.5,17.17 4.5,18.5A3.5,3.5 0 0,0 8,22C9.76,22 11.22,20.7 11.46,19H13.54C13.78,20.7 15.24,22 17,22A3.5,3.5 0 0,0 20.5,18.5C20.5,17.46 20.04,16.53 19.32,15.89M8,20A1.5,1.5 0 0,1 6.5,18.5A1.5,1.5 0 0,1 8,17A1.5,1.5 0 0,1 9.5,18.5A1.5,1.5 0 0,1 8,20M17,20A1.5,1.5 0 0,1 15.5,18.5A1.5,1.5 0 0,1 17,17A1.5,1.5 0 0,1 18.5,18.5A1.5,1.5 0 0,1 17,20Z'],
+  'account-group': ['Familie', 'M12,5.5A3.5,3.5 0 0,1 15.5,9A3.5,3.5 0 0,1 12,12.5A3.5,3.5 0 0,1 8.5,9A3.5,3.5 0 0,1 12,5.5M5,8C5.56,8 6.08,8.15 6.53,8.42C6.38,9.85 6.8,11.27 7.66,12.38C7.16,13.34 6.16,14 5,14A3,3 0 0,1 2,11A3,3 0 0,1 5,8M19,8A3,3 0 0,1 22,11A3,3 0 0,1 19,14C17.84,14 16.84,13.34 16.34,12.38C17.2,11.27 17.62,9.85 17.47,8.42C17.92,8.15 18.44,8 19,8M5.5,18.25C5.5,16.18 8.41,14.5 12,14.5C15.59,14.5 18.5,16.18 18.5,18.25V20H5.5V18.25M0,20V18.5C0,17.11 1.89,15.94 4.45,15.6C3.86,16.28 3.5,17.22 3.5,18.25V20H0M24,20H20.5V18.25C20.5,17.22 20.14,16.28 19.55,15.6C22.11,15.94 24,17.11 24,18.5V20Z'],
+  'human-cane': ['Großeltern', 'M18 12.24V22H17.06V12.24C17.06 12.09 17 12 16.93 11.89C16.84 11.8 16.74 11.76 16.62 11.76C16.47 11.76 16.36 11.8 16.27 11.89C16.18 12 16.14 12.1 16.14 12.24V13.16H15.23V12.5C14.53 12.33 13.9 12.04 13.35 11.63C12.8 11.22 12.34 10.74 11.96 10.19L11.61 11.39C11.5 11.81 11.5 12.24 11.5 12.68L11.5 13L11.5 13.33L13.35 15.94V22H11.5V17.34L9.82 15L9.65 18.25L6.86 22L5.38 20.87L7.77 17.64V12.68C7.77 12.15 7.82 11.63 7.91 11.11L8.25 9.54L6.86 10.32V13.63H5V9.23L10 6.4C10.29 6.26 10.59 6.18 10.91 6.18C11.23 6.18 11.54 6.27 11.83 6.44C12.15 6.62 12.39 6.88 12.57 7.23L13.31 8.8C13.6 9.38 14.04 9.87 14.64 10.26C15.23 10.65 15.89 10.85 16.62 10.85C17 10.85 17.32 11 17.6 11.24C17.88 11.5 18 11.83 18 12.24M12 2C13.11 2 14 2.9 14 4C14 5.11 13.11 6 12 6C10.9 6 10 5.11 10 4C10 2.9 10.9 2 12 2Z'],
+  'broom': ['Putzhilfe', 'M19.36,2.72L20.78,4.14L15.06,9.85C16.13,11.39 16.28,13.24 15.38,14.44L9.06,8.12C10.26,7.22 12.11,7.37 13.65,8.44L19.36,2.72M5.93,17.57C3.92,15.56 2.69,13.16 2.35,10.92L7.23,8.83L14.67,16.27L12.58,21.15C10.34,20.81 7.94,19.58 5.93,17.57Z'],
+  'hammer-wrench': ['Handwerker', 'M13.78 15.3L19.78 21.3L21.89 19.14L15.89 13.14L13.78 15.3M17.5 10.1C17.11 10.1 16.69 10.05 16.36 9.91L4.97 21.25L2.86 19.14L10.27 11.74L8.5 9.96L7.78 10.66L6.33 9.25V12.11L5.63 12.81L2.11 9.25L2.81 8.55H5.62L4.22 7.14L7.78 3.58C8.95 2.41 10.83 2.41 12 3.58L9.89 5.74L11.3 7.14L10.59 7.85L12.38 9.63L14.2 7.75C14.06 7.42 14 7 14 6.63C14 4.66 15.56 3.11 17.5 3.11C18.09 3.11 18.61 3.25 19.08 3.53L16.41 6.2L17.91 7.7L20.58 5.03C20.86 5.5 21 6 21 6.63C21 8.55 19.45 10.1 17.5 10.1Z'],
+  'laptop': ['Homeoffice', 'M4,6H20V16H4M20,18A2,2 0 0,0 22,16V6C22,4.89 21.1,4 20,4H4C2.89,4 2,4.89 2,6V16A2,2 0 0,0 4,18H0V20H24V18H20Z'],
+  'school': ['Schule', 'M12,3L1,9L12,15L21,10.09V17H23V9M5,13.18V17.18L12,21L19,17.18V13.18L12,17L5,13.18Z'],
+  'bed': ['Schlafen', 'M19,7H11V14H3V5H1V20H3V17H21V20H23V11A4,4 0 0,0 19,7M7,13A3,3 0 0,0 10,10A3,3 0 0,0 7,7A3,3 0 0,0 4,10A3,3 0 0,0 7,13Z'],
+  'sofa': ['Sofa', 'M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z'],
+  'television': ['Fernsehen', 'M21,17H3V5H21M21,3H3A2,2 0 0,0 1,5V17A2,2 0 0,0 3,19H8V21H16V19H21A2,2 0 0,0 23,17V5A2,2 0 0,0 21,3Z'],
+  'silverware-fork-knife': ['Essen', 'M11,9H9V2H7V9H5V2H3V9C3,11.12 4.66,12.84 6.75,12.97V22H9.25V12.97C11.34,12.84 13,11.12 13,9V2H11V9M16,6V14H18.5V22H21V2C18.24,2 16,4.24 16,6Z'],
+  'party-popper': ['Party', 'M14.53 1.45L13.45 2.53L15.05 4.13C15.27 4.38 15.38 4.67 15.38 5S15.27 5.64 15.05 5.86L11.5 9.47L12.5 10.55L16.13 6.94C16.66 6.35 16.92 5.7 16.92 5C16.92 4.3 16.66 3.64 16.13 3.05L14.53 1.45M10.55 3.47L9.47 4.55L10.08 5.11C10.3 5.33 10.41 5.63 10.41 6S10.3 6.67 10.08 6.89L9.47 7.45L10.55 8.53L11.11 7.92C11.64 7.33 11.91 6.69 11.91 6C11.91 5.28 11.64 4.63 11.11 4.03L10.55 3.47M21 5.06C20.31 5.06 19.67 5.33 19.08 5.86L13.45 11.5L14.53 12.5L20.11 6.94C20.36 6.69 20.66 6.56 21 6.56S21.64 6.69 21.89 6.94L22.5 7.55L23.53 6.47L22.97 5.86C22.38 5.33 21.72 5.06 21 5.06M7 8L2 22L16 17L7 8M19 11.06C18.3 11.06 17.66 11.33 17.06 11.86L15.47 13.45L16.55 14.53L18.14 12.94C18.39 12.69 18.67 12.56 19 12.56C19.33 12.56 19.63 12.69 19.88 12.94L21.5 14.53L22.55 13.5L20.95 11.86C20.36 11.33 19.7 11.06 19 11.06Z'],
+  'grill': ['Grillen', 'M8.06,2C7.88,3.17 8.17,4.16 8.95,4.97C9.45,5.47 9.61,6.14 9.42,7H10.41C10.53,6.45 10.55,6 10.45,5.55C10.36,5.13 10.05,4.63 9.5,4.03C9.05,3.47 8.89,2.8 9.05,2H8.06M10.55,2C10.36,3.17 10.66,4.16 11.44,4.97C11.94,5.47 12.09,6.14 11.91,7H12.89C13,6.45 13.03,6 12.94,5.55C12.84,5.13 12.53,4.63 12,4.03C11.53,3.47 11.38,2.8 11.53,2H10.55M13.08,2C12.89,3.17 13.19,4.16 13.97,4.97C14.47,5.47 14.61,6.14 14.39,7H15.42C15.55,6.45 15.56,6 15.47,5.55C15.38,5.13 15.06,4.63 14.53,4.03C14.06,3.47 13.91,2.8 14.06,2H13.08M5,8C5,9.42 5.39,10.7 6.14,11.84C6.87,12.96 7.91,13.85 9.14,14.39L5.16,20.44C5.06,20.56 5,20.75 5,21C5,21.41 5.16,21.69 5.44,21.84C5.56,21.94 5.75,22 6,22C6.41,22 6.69,21.84 6.84,21.56L7.83,19.97H14.2C14.41,20.55 14.79,21.05 15.28,21.42C15.78,21.8 16.36,22 17,22C17.83,22 18.53,21.69 19.13,21.09C19.72,20.5 20,19.8 20,19C20,18.17 19.72,17.47 19.13,16.88C18.53,16.28 17.83,16 17,16C16.36,16 15.78,16.17 15.28,16.55C14.78,16.92 14.42,17.41 14.2,18H9.14L11.11,14.95C11.27,15 11.56,15 12,15C12.44,15 12.73,15 12.89,14.95L13.88,16.5C14.29,15.96 14.84,15.54 15.47,15.28L14.91,14.39C16.03,13.89 17,13 17.79,11.77C18.59,10.5 19,9.27 19,8H5M17,18C17.3,18 17.53,18.09 17.72,18.28C17.91,18.47 18,18.72 18,19C18,19.27 17.91,19.5 17.72,19.71C17.54,19.91 17.28,20 17,20C16.74,20 16.5,19.91 16.29,19.71C16.09,19.5 16,19.26 16,19C16,18.7 16.09,18.47 16.29,18.28C16.5,18.09 16.73,18 17,18Z'],
+  'flower': ['Garten', 'M3,13A9,9 0 0,0 12,22C12,17 7.97,13 3,13M12,5.5A2.5,2.5 0 0,1 14.5,8A2.5,2.5 0 0,1 12,10.5A2.5,2.5 0 0,1 9.5,8A2.5,2.5 0 0,1 12,5.5M5.6,10.25A2.5,2.5 0 0,0 8.1,12.75C8.63,12.75 9.12,12.58 9.5,12.31C9.5,12.37 9.5,12.43 9.5,12.5A2.5,2.5 0 0,0 12,15A2.5,2.5 0 0,0 14.5,12.5C14.5,12.43 14.5,12.37 14.5,12.31C14.88,12.58 15.37,12.75 15.9,12.75C17.28,12.75 18.4,11.63 18.4,10.25C18.4,9.25 17.81,8.4 16.97,8C17.81,7.6 18.4,6.74 18.4,5.75C18.4,4.37 17.28,3.25 15.9,3.25C15.37,3.25 14.88,3.41 14.5,3.69C14.5,3.63 14.5,3.56 14.5,3.5A2.5,2.5 0 0,0 12,1A2.5,2.5 0 0,0 9.5,3.5C9.5,3.56 9.5,3.63 9.5,3.69C9.12,3.41 8.63,3.25 8.1,3.25A2.5,2.5 0 0,0 5.6,5.75C5.6,6.74 6.19,7.6 7.03,8C6.19,8.4 5.6,9.25 5.6,10.25M12,22A9,9 0 0,0 21,13C16,13 12,17 12,22Z'],
+  'pool': ['Pool', 'M2,15C3.67,14.25 5.33,13.5 7,13.17V5A3,3 0 0,1 10,2C11.31,2 12.42,2.83 12.83,4H10A1,1 0 0,0 9,5V6H14V5A3,3 0 0,1 17,2C18.31,2 19.42,2.83 19.83,4H17A1,1 0 0,0 16,5V14.94C18,14.62 20,13 22,13V15C19.78,15 17.56,17 15.33,17C13.11,17 10.89,15 8.67,15C6.44,15 4.22,16 2,17V15M14,8H9V10H14V8M14,12H9V13C10.67,13.16 12.33,14.31 14,14.79V12M2,19C4.22,18 6.44,17 8.67,17C10.89,17 13.11,19 15.33,19C17.56,19 19.78,17 22,17V19C19.78,19 17.56,21 15.33,21C13.11,21 10.89,19 8.67,19C6.44,19 4.22,20 2,21V19Z'],
+  'white-balance-sunny': ['Sonne', 'M3.55 19.09L4.96 20.5L6.76 18.71L5.34 17.29M12 6C8.69 6 6 8.69 6 12S8.69 18 12 18 18 15.31 18 12C18 8.68 15.31 6 12 6M20 13H23V11H20M17.24 18.71L19.04 20.5L20.45 19.09L18.66 17.29M20.45 5L19.04 3.6L17.24 5.39L18.66 6.81M13 1H11V4H13M6.76 5.39L4.96 3.6L3.55 5L5.34 6.81L6.76 5.39M1 13H4V11H1M13 20H11V23H13'],
+  'dumbbell': ['Sport', 'M20.57,14.86L22,13.43L20.57,12L17,15.57L8.43,7L12,3.43L10.57,2L9.14,3.43L7.71,2L5.57,4.14L4.14,2.71L2.71,4.14L4.14,5.57L2,7.71L3.43,9.14L2,10.57L3.43,12L7,8.43L15.57,17L12,20.57L13.43,22L14.86,20.57L16.29,22L18.43,19.86L19.86,21.29L21.29,19.86L19.86,18.43L22,16.29L20.57,14.86Z'],
+  'run': ['Joggen', 'M13.5,5.5C14.59,5.5 15.5,4.58 15.5,3.5C15.5,2.38 14.59,1.5 13.5,1.5C12.39,1.5 11.5,2.38 11.5,3.5C11.5,4.58 12.39,5.5 13.5,5.5M9.89,19.38L10.89,15L13,17V23H15V15.5L12.89,13.5L13.5,10.5C14.79,12 16.79,13 19,13V11C17.09,11 15.5,10 14.69,8.58L13.69,7C13.29,6.38 12.69,6 12,6C11.69,6 11.5,6.08 11.19,6.08L6,8.28V13H8V9.58L9.79,8.88L8.19,17L3.29,16L2.89,18L9.89,19.38Z'],
+  'car': ['Auto', 'M5,11L6.5,6.5H17.5L19,11M17.5,16A1.5,1.5 0 0,1 16,14.5A1.5,1.5 0 0,1 17.5,13A1.5,1.5 0 0,1 19,14.5A1.5,1.5 0 0,1 17.5,16M6.5,16A1.5,1.5 0 0,1 5,14.5A1.5,1.5 0 0,1 6.5,13A1.5,1.5 0 0,1 8,14.5A1.5,1.5 0 0,1 6.5,16M18.92,6C18.72,5.42 18.16,5 17.5,5H6.5C5.84,5 5.28,5.42 5.08,6L3,12V20A1,1 0 0,0 4,21H5A1,1 0 0,0 6,20V19H18V20A1,1 0 0,0 19,21H20A1,1 0 0,0 21,20V12L18.92,6Z'],
+  'key': ['Schlüssel', 'M7 14C5.9 14 5 13.1 5 12S5.9 10 7 10 9 10.9 9 12 8.1 14 7 14M12.6 10C11.8 7.7 9.6 6 7 6C3.7 6 1 8.7 1 12S3.7 18 7 18C9.6 18 11.8 16.3 12.6 14H16V18H20V14H23V10H12.6Z'],
+  'heart': ['Herz', 'M12,21.35L10.55,20.03C5.4,15.36 2,12.27 2,8.5C2,5.41 4.42,3 7.5,3C9.24,3 10.91,3.81 12,5.08C13.09,3.81 14.76,3 16.5,3C19.58,3 22,5.41 22,8.5C22,12.27 18.6,15.36 13.45,20.03L12,21.35Z'],
+  'star': ['Stern', 'M12,17.27L18.18,21L16.54,13.97L22,9.24L14.81,8.62L12,2L9.19,8.62L2,9.24L7.45,13.97L5.82,21L12,17.27Z'],
+};
+const symbol = (n, g) => `<svg class="sym" style="width:${g}px;height:${g}px;flex:none;fill:currentColor;stroke:none" viewBox="0 0 24 24" aria-hidden="true"><path d="${SYMBOLE[n]?.[1] || ''}"/></svg>`;
 const SAUGER = {saugt: 'Saugt', zurueck: 'Fährt zurück', laedt: 'Lädt', station: 'In der Station', pause: 'Pause', steht: 'Steht', stoerung: 'Störung', unklar: 'Nicht erreichbar'};
 const dauer = s => !s ? 'Sofort' : s < 120 || s % 60 ? s + ' s' : s / 60 + ' min';
 const anzahl = l => l.length ? String(l.length) : 'Aus';
@@ -59,6 +87,7 @@ export class Seiten {
     this.laufend = 0;
     wohin.addEventListener('click', e => this.klick(e));
     wohin.addEventListener('change', e => this.geaendert(e));
+    wohin.addEventListener('input', e => { if ('zaehlt' in e.target.dataset) e.target.parentNode.querySelector('.zahl').textContent = `${e.target.value.length} / ${NAME_MAX}`; });
   }
 
   zeige(daten) {
@@ -159,6 +188,12 @@ export class Seiten {
     return pfad.split('|').reduce((o, k) => o?.[k], this.d.einstellungen);
   }
 
+  // Was gerade getippt wird, steht noch nicht im Entwurf
+  merke() { for (const f of this.ort.querySelectorAll('[data-entwurf]')) this.entwurf[f.dataset.entwurf] = f.value; }
+
+  // Die festen Modi und danach die eigenen
+  get modi() { return {...MODI, ...Object.fromEntries(Object.entries(this.d.einstellungen.modi).filter(([, k]) => k.name).map(([m, k]) => [m, k.name]))}; }
+
   async klick(e) {
     const k = e.target.closest('button');
     if (!k) return;
@@ -178,7 +213,10 @@ export class Seiten {
     if (ja) await this.setze(ja, !!w);
     else if (pfad) await this.setze(pfad, zahl !== undefined ? +w : w === '' && e.target.matches('select') ? null : w);
     else if (person) await this.personFeld(person, w);
-    else if (entwurf) this.entwurf[entwurf] = w;
+    else if (entwurf) {
+      this.entwurf[entwurf] = w;
+      if ('neu' in e.target.dataset) { this.merke(); this.male(); }
+    }
   }
 
   // ---- Seiten: jede liefert Titel und Inhalt
@@ -205,7 +243,8 @@ export class Seiten {
     const {einstellungen: e, personen} = this.d, da = Object.keys(e.sensoren).length;
     const zeiten = m => !m.an ? 'Aus' : m.gehen === m.kommen ? dauer(m.gehen) : `${dauer(m.gehen)} / ${dauer(m.kommen)}`;
     return ['Alarm',
-      gruppe('Modi', Object.keys(MODI).map(m => weiter('modus/' + m, MODI[m], zeiten(e.modi[m])))) +
+      gruppe('Modi', Object.keys(this.modi).map(m => weiter('modus/' + m, this.modi[m], zeiten(e.modi[m]))).concat(
+        Object.values(e.modi).filter(k => k.name).length < (this.d.eigene_hoechstens || 0) ? weiter('eigen/neu', 'Eigenen Modus hinzufügen', '').replace('weiter', 'weiter blau') : [])) +
       gruppe('', [
         weiter('sensoren', 'Sensoren', da || 'Keine', 'sensoren'),
         ...this.kameraUndSauger(),
@@ -219,6 +258,7 @@ export class Seiten {
 
   s_modus(m) {
     const {einstellungen: e, sensoren} = this.d, k = e.modi[m];
+    if (!k) return null;
     const zeiten = w => [...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, w])].sort((a, b) => a - b).map(s => [s, dauer(s)]);
     const alle = Object.entries(e.sensoren).filter(([, s]) => s.an), da = JE_MODUS.flatMap(([, arten]) => alle.filter(([, s]) => arten.includes(s.art) && s.modi.includes(m)));
     const zeile = ([n, s]) => {
@@ -226,28 +266,44 @@ export class Seiten {
       return `<div class="zeile mit"><button type="button" class="rund" aria-label="${E(name)} entfernen" data-pfad="sensoren|${E(n)}|modi" data-wert="${m}">${kreis()}</button>` +
         `<button type="button" class="auf" data-seite="sensor/${E(n)}"><span>${E(name)}</span><output>${x.lage === 'unklar' ? 'Nicht erreichbar' : s.art === 'bewegung' ? (offen ? 'Erkannt' : '') : offen ? 'Offen' : 'Zu'}</output>${PFEIL}</button></div>`;
     };
-    return [MODI[m],
+    return [this.modi[m],
+      (k.name ? gruppe('', [`<button type="button" class="zeile weiter" data-seite="eigen/${E(m)}"><span>Name und Symbol</span><output style="display:flex;align-items:center;gap:8px">${symbol(k.symbol, 24)}${E(k.name)}</output>${PFEIL}</button>`]) : '') +
       gruppe('', [
         schalter('Verfügbar', k.an, `data-pfad="modi|${m}|an"`),
         k.an && wahl('Zeit zum Rausgehen', k.gehen, zeiten(k.gehen), `data-zahl data-pfad="modi|${m}|gehen"`),
         k.an && wahl('Zeit zum Ausschalten', k.kommen, zeiten(k.kommen), `data-zahl data-pfad="modi|${m}|kommen"`),
       ]) +
-      (k.an ? gruppe('Überwacht', [...da.map(zeile), weiter('dazu/' + m, 'Geräte hinzufügen', '').replace('weiter', 'weiter blau')], alle.some(([, s]) => IMMER.includes(s.art)) ? 'Rauch, Wasser, Gas und Manipulation werden immer überwacht.' : '') : '')];
+      (k.an ? gruppe('Überwacht', [...da.map(zeile), weiter('dazu/' + m, 'Geräte hinzufügen', '').replace('weiter', 'weiter blau')], alle.some(([, s]) => IMMER.includes(s.art)) ? 'Rauch, Wasser, Gas und Manipulation werden immer überwacht.' : '') : '') +
+      (k.name ? gruppe('', [aktion('Modus löschen', 'data-tu="modusweg"', 1)]) : '')];
+  }
+
+  // Eigenen Modus anlegen oder umbenennen
+  s_eigen(m) {
+    const neu = m === 'neu', alt = this.d.einstellungen.modi[m], an = WIE.filter(w => this.d.einstellungen.modi[w].an);
+    if (!neu && !alt) return null;
+    const x = {symbol: '', wie: an[0] || 'abwesend', name: '', ...alt, ...this.entwurf}, wie = [...new Set([...an, x.wie])];
+    const zuAlt = (this.d.geraete || []).find(g => g.fuer_eigene);
+    return [neu ? 'Eigener Modus' : 'Name und Symbol',
+      gruppe('', [`<label class="zeile"><span>Name</span><input class="wert" type="text" value="${E(x.name)}" placeholder="Erforderlich" autocomplete="off" maxlength="${NAME_MAX}" data-entwurf="name" data-zaehlt><small class="zahl" style="flex:none;color:var(--leise)">${x.name.length} / ${NAME_MAX}</small></label>`]) +
+      `<div class="gruppe"><h2>Symbol</h2><div class="karte" role="group" aria-label="Symbol" style="display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:12px">${Object.entries(SYMBOLE).map(([n, [titel]]) => `<button type="button" aria-label="${titel}" aria-pressed="${n === x.symbol}" data-tu="symbol" data-wert="${n}" style="display:grid;place-items:center;aspect-ratio:1;border-radius:12px;${n === x.symbol ? 'background:var(--voll);color:var(--aufvoll)' : ''}">${symbol(n, 28)}</button>`).join('')}</div></div>` +
+      gruppe('', [wahl('Ähnlich wie', x.wie, wie.map(w => [w, MODI[w]]), 'data-entwurf="wie" data-neu')], (neu ? 'Übernimmt Sensoren und Zeiten, danach frei änderbar. ' : 'Sensoren und Zeiten bleiben, wie sie sind. ') + `Apple Home zeigt den Modus als „${MODI[x.wie]}“, der LED-Ring nimmt dessen Farbe.` + (zuAlt ? ` Am Display von Sentry erscheint er ab Firmware ${zuAlt.fuer_eigene}.` : '')) +
+      `<button type="button" class="haupt" data-tu="modus" data-wert="${E(m)}">${neu ? 'Hinzufügen' : 'Sichern'}</button>`];
   }
 
   s_dazu(m) {
     const {einstellungen: e, sensoren, auswahl} = this.d;
+    if (!e.modi[m]) return null;
     const dazu = (name, daten) => `<button type="button" class="zeile mit" ${daten}><span class="rund">${kreis(1)}</span><span>${E(name)}</span></button>`;
     const fehlt = arten => Object.entries(e.sensoren).filter(([, s]) => s.an && arten.includes(s.art) && !s.modi.includes(m));
     return ['Geräte hinzufügen', (JE_MODUS.map(([t, arten]) => gruppe(t, fehlt(arten).map(([n]) => dazu(sensoren[n].name, `data-pfad="sensoren|${E(n)}|modi" data-wert="${m}"`)))).join('') +
-      gruppe('Noch nicht in Sentry', auswahl.sensoren.filter(s => !IMMER.includes(s.art)).map(s => dazu(s.name, `data-tu="dazu" data-wert="${E(s.id)}"`)), `Kommen auch unter „Sensoren“ dazu und werden zuerst nur bei „${MODI[m]}“ überwacht.`)) || '<p class="fuss">Keine weiteren Geräte gefunden.</p>'];
+      gruppe('Noch nicht in Sentry', auswahl.sensoren.filter(s => !IMMER.includes(s.art)).map(s => dazu(s.name, `data-tu="dazu" data-wert="${E(s.id)}"`)), `Kommen auch unter „Sensoren“ dazu und werden zuerst nur bei „${this.modi[m]}“ überwacht.`)) || '<p class="fuss">Keine weiteren Geräte gefunden.</p>'];
   }
 
   s_sensoren() {
     const {einstellungen: e, sensoren, auswahl} = this.d;
     const lage = (n, s) => sensoren[n].stoerung === 'batterie' ? 'Batterie leer' : sensoren[n].lage === 'unklar' ? 'Nicht erreichbar' : !s.an ? 'Aus' : ['fenster', 'tuer', 'sonstige'].includes(s.art) ? (sensoren[n].lage === 'offen' ? 'Offen' : 'Zu') : sensoren[n].lage === 'offen' ? 'Erkannt' : '';
-    const da = Object.keys(MODI).filter(m => e.modi[m].an);
-    const wann = s => !s.an ? '' : IMMER.includes(s.art) ? 'Immer' : da.every(m => s.modi.includes(m)) ? 'Alle Modi' : da.filter(m => s.modi.includes(m)).map(m => MODI[m]).join(', ') || 'Kein Modus';
+    const da = Object.keys(this.modi).filter(m => e.modi[m].an);
+    const wann = s => !s.an ? '' : IMMER.includes(s.art) ? 'Immer' : da.every(m => s.modi.includes(m)) ? 'Alle Modi' : da.filter(m => s.modi.includes(m)).map(m => this.modi[m]).join(', ') || 'Kein Modus';
     const unter = (n, s) => { const t = wann(s) + akku(sensoren[n].batterie); return t && `<small class="wann">${t}</small>`; };
     return ['Sensoren',
       GRUPPEN.map(([t, arten]) => gruppe(t, Object.entries(e.sensoren).filter(([, s]) => arten.includes(s.art)).map(([n, s]) => weiter('sensor/' + n, sensoren[n].name, lage(n, s), '', unter(n, s))))).join('') +
@@ -325,7 +381,7 @@ export class Seiten {
         x.batterie !== null && `<div class="zeile"><div>Batterie</div>${akku(x.batterie)}</div>`,
         schalter('Sensor aktiv', s.an, `data-pfad="${p}|an"`),
       ], !s.an ? 'Ausgeschaltet löst er keinen Alarm aus und meldet nichts.' : '') +
-      (!s.an ? '' : immer ? gruppe('', [text('Überwacht bei', 'Immer')], 'Auch bei ausgeschaltetem Alarm.') : gruppe('Überwacht bei', Object.keys(MODI).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(MODI[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
+      (!s.an ? '' : immer ? gruppe('', [text('Überwacht bei', 'Immer')], 'Auch bei ausgeschaltetem Alarm.') : gruppe('Überwacht bei', Object.keys(this.modi).filter(m => this.d.einstellungen.modi[m].an).map(m => schalter(this.modi[m], s.modi.includes(m), `data-pfad="${p}|modi" data-wert="${m}"`))) +
         (kontakt ? gruppe('', [wahl('Alarm', s.sofort ? 1 : '', [[1, 'Sofort'], ['', 'Nach Countdown']], `data-ja="${p}|sofort"`)], '„Nach Countdown“ lässt Zeit zum Ausschalten, zum Beispiel an der Wohnungstür.') +
           gruppe('', [wahl('Offen beim Einschalten', s.umgehen ? 1 : '', [[1, 'Übergehen'], ['', 'Nicht einschalten']], `data-ja="${p}|umgehen"`)], 'Übergangene Sensoren werden wieder überwacht, sobald sie geschlossen wurden.')
           : gruppe('Zählt als einer mit', this.melder().filter(m => m !== n).map(m => schalter(this.d.sensoren[m].name, x.zusammen?.includes(m), `data-tu="melder" data-wert="${E(m)}"`)), 'Für Melder, die dieselbe Person sehen, zum Beispiel in offenen Räumen.'))) +
@@ -388,7 +444,7 @@ export class Seiten {
           schalter('„Nacht“ ausschalten', k.hand_aus, p + 'hand_aus"'),
           k.hand_aus && zeit('Von', k.hand_von, 'hand_von'), k.hand_aus && zeit('Bis', k.hand_bis, 'hand_bis'),
         ], k.hand_aus ? `Wer zwischen ${E(k.hand_von)} und ${E(k.hand_bis)} Uhr von innen aufschließt, schaltet „Nacht“ aus. Zu anderen Zeiten und in anderen Modi bleibt der Alarm an und du bekommst eine Mitteilung.` : 'Der Alarm bleibt an und du bekommst eine Mitteilung.') : '') +
-        (nuki && k.tuer ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(MODI)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
+        (nuki && k.tuer ? gruppe('Beim Gehen', [wahl('Einschalten', k.gehen, [['', 'Aus'], ...Object.entries(this.modi)], p + 'gehen"')], 'Knopf am Schloss drücken, hinausgehen, Tür zu. Nach dem Abschließen geht der Alarm an.') : '') +
         gruppe(nuki ? 'Von innen abschließen' : 'Abschließen', [
           schalter('„Nacht“ einschalten', k.nacht, p + 'nacht"'),
           k.nacht && zeit('Von', k.nacht_von, 'nacht_von'), k.nacht && zeit('Bis', k.nacht_bis, 'nacht_bis'),
@@ -422,6 +478,26 @@ export class Seiten {
   async t_neu(id) { await this.tu('sensor_neu', {id}); }
   async t_dazu(id) { await this.tu('sensor_neu', {id, modus: this.pfad.at(-1).split('/')[1]}); }
   async t_weg(id) { await this.tu('aendere', {teil: {sensoren: {[id]: null}}}); }
+  t_symbol(n) {
+    this.merke();
+    this.entwurf.symbol = n;
+    this.male();
+    this.ort.querySelector(`[data-wert="${n}"]`)?.focus({preventScroll: true});
+  }
+  async t_modus(id) {
+    this.merke();
+    const alt = this.d.einstellungen.modi[id], {name, wie, symbol = alt?.symbol} = this.entwurf;
+    if (!name?.trim()) return this.sage('Es fehlt ein Name.');
+    if (!symbol) return this.sage('Es fehlt ein Symbol.');
+    const r = await this.tu('modus', {...(alt && {id}), name, symbol, wie});
+    if (!r) return;
+    if (alt) return this.zurueck();
+    // Gleich zu den Sensoren, zurück geht es dann zur Übersicht der Modi
+    this.pfad[this.pfad.length - 1] = 'modus/' + r.id;
+    this.entwurf = {};
+    this.wechsel();
+  }
+  async t_modusweg() { await this.tu('modus_weg', {id: this.pfad.at(-1).split('/')[1]}); }
   async t_test() { await this.tu('test', {}); }
   static bis(tag) { return tag ? new Date(tag + 'T23:59:59').getTime() / 1000 + 1 : null; }
   personId() { return this.pfad[this.pfad.length - 1].split('/')[1]; }
@@ -434,8 +510,7 @@ export class Seiten {
   async t_begrenzt() {
     const woche = new Date(Date.now() + 7 * 864e5).toLocaleDateString('sv'), p = this.d.personen.find(x => x.id === this.personId());
     if (p) return this.tu('person', {id: p.id, bis: p.bis ? null : Seiten.bis(woche)});
-    // Was gerade getippt wird, steht noch nicht im Entwurf
-    for (const f of this.ort.querySelectorAll('[data-entwurf]')) this.entwurf[f.dataset.entwurf] = f.value;
+    this.merke();
     this.entwurf.begrenzt = !this.entwurf.begrenzt;
     this.entwurf.bis = woche;
     this.male();

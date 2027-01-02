@@ -5,3 +5,6 @@ Lizenz: GNU General Public License, Version 3 (LICENSE)
 Der Ablauf der Alarmlogik (Zustände, Übergehen offener Sensoren, Verhalten bei
 Funklöchern und nach einem Neustart) orientiert sich an Alarmo.
 Alarmo: https://github.com/nielsfaber/alarmo, Apache License 2.0 (licenses/Apache-2.0.txt)
+
+Die Symbole der Modi stammen aus den Material Design Icons.
+Pictogrammers: https://pictogrammers.com/library/mdi/, Apache License 2.0 (licenses/Apache-2.0.txt)

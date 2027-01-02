@@ -11,6 +11,9 @@ import time
 from typing import Any, NoReturn
 import uuid
 
+import voluptuous as vol
+
+from homeassistant.components.alarm_control_panel import AlarmControlPanelState
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
@@ -24,12 +27,12 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import codes, names
-from .const import DOMAIN, EREIGNIS, MODUS_NAME
+from .const import DOMAIN, EREIGNIS, HA_ZUSTAND, MODUS_NAME
 from .core import AUS, Ergebnis, Zentrale
 from .door import Tuerschloss
 from .messages import Mitteilungen
 from .outputs import Ausgaben
-from .settings import SCHEMA, aendere
+from .settings import EIGENE_ANGABEN, EIGENE_MAX, SCHEMA, aendere, ist_eigen
 from .smoke import Rauchmelder, ist_melder
 from .watch import Waechter
 
@@ -170,6 +173,60 @@ class Anlage:
         self._konfig["sensoren"] = {
             n: {**s, "raum": self._zaehlt_als(n)} for n, s in e["sensoren"].items()
         }
+
+    # ---- Eigene Modi
+
+    @property
+    def eigene(self) -> dict[str, dict[str, Any]]:
+        """Selbst angelegte Modi in der Reihenfolge, in der sie dazukamen."""
+        return {m: k for m, k in self.einstellungen["modi"].items() if ist_eigen(m)}
+
+    @property
+    def modi(self) -> list[str]:
+        """Alle Modi, die festen zuerst."""
+        return [*MODUS_NAME, *self.eigene]
+
+    def ha_zustand(self, modus: str) -> AlarmControlPanelState:
+        """Home Assistant kennt nur seine eigenen Zustände."""
+        return HA_ZUSTAND[self.eigene[modus]["wie"] if ist_eigen(modus) else modus]
+
+    async def async_modus(self, daten: dict[str, Any]) -> str:
+        """Eigenen Modus anlegen oder umbenennen."""
+        self.nur_ausgeschaltet()
+        daten = dict(daten)
+        kennung = daten.pop("id", None)
+        try:
+            angaben = vol.Schema(EIGENE_ANGABEN)(daten)
+        except vol.Invalid as err:
+            schluessel = "modus_name" if err.path == ["name"] else "ungueltig"
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=schluessel) from err
+        if kennung is not None and kennung not in self.eigene:
+            # Inzwischen auf einem anderen Handy gelöscht
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="ungueltig")
+        name = angaben["name"].casefold()
+        if any(self.modus_name(m).casefold() == name for m in self.modi if m != kennung):
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="modus_vergeben")
+        if kennung:
+            await self.async_aendere({"modi": {kennung: angaben}})
+            return kennung
+        if len(self.eigene) >= EIGENE_MAX:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="modus_zu_viele")
+        kennung, e, wie = f"eigen_{uuid.uuid4().hex[:6]}", self.einstellungen, angaben["wie"]
+        zeiten = {k: e["modi"][wie][k] for k in ("gehen", "kommen")}
+        await self.async_aendere(
+            {
+                "modi": {kennung: {**zeiten, **angaben}},
+                "sensoren": {
+                    n: {"modi": [*s["modi"], kennung]} for n, s in e["sensoren"].items() if wie in s["modi"]
+                },
+            }
+        )
+        return kennung
+
+    async def async_modus_weg(self, kennung: str) -> None:
+        self.nur_ausgeschaltet()
+        if kennung in self.eigene:
+            await self.async_aendere({"modi": {kennung: None}})
 
     # ---- Bewegungsmelder, die als einer zählen
 
@@ -515,6 +572,8 @@ class Anlage:
             _LOGGER.exception("%s.%s ist fehlgeschlagen", bereich, dienst)
 
     def modus_name(self, modus: str | None) -> str:
+        if eigener := self.eigene.get(modus or ""):
+            return eigener["name"]
         return MODUS_NAME.get(modus or "", "Alarm")
 
     def minuten(self) -> int:

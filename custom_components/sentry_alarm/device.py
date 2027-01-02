@@ -36,7 +36,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.loader import async_get_loaded_integration
 
 from . import api, foreign
-from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_MIN, HA_ZUSTAND
+from .const import ANLAGE, ANLAGE_NEU, DOMAIN, FIRMWARE_EIGENE, FIRMWARE_MIN
 from .core import ALARM, AUS, GEHT, KOMMT, MODI
 
 if TYPE_CHECKING:
@@ -225,8 +225,13 @@ class Geraet:
         if not a or not a.gestartet:
             return None
         z = api.zustand(a)
+        eigene = z["eigene"] if self.version and not api.braucht(self.version, FIRMWARE_EIGENE) else {}
         return {
-            "zustand": _ZUSTAND.get(z["zustand"]) or HA_ZUSTAND[z["modus"]].value,
+            "zustand": _ZUSTAND.get(z["zustand"]) or a.ha_zustand(z["modus"]).value,
+            # Bei eigenen Modi steht im Zustand nur der ähnliche
+            "modus": (z["modus"] or "") if z["modus"] in eigene else "",
+            "eigene": [{"id": m, **k} for m, k in eigene.items()],
+            "modi": [m for m in z["modi"] if m in MODI or m in eigene],
             "seit": min(_LANGE, max(0, int((time.time() - z["seit"]) * 1000))),
             "dauer": z["dauer"] if z["zustand"] in (GEHT, KOMMT) else 0,
             "ausloeser": z["ausloeser"][0] if z["ausloeser"] else "",
@@ -237,7 +242,7 @@ class Geraet:
             ],
             "mit_offen": any(s["art"] in ("fenster", "tuer", "sonstige") for s in a.einstellungen["sensoren"].values()),
             "mit_bewegung": any(s["art"] == "bewegung" for s in a.einstellungen["sensoren"].values()),
-            **{k: z[k] for k in ("fenster", "tueren", "unklar", "bewegung", "bewegung_unklar", "modi", "gefahren")},
+            **{k: z[k] for k in ("fenster", "tueren", "unklar", "bewegung", "bewegung_unklar", "gefahren")},
         }
 
     @property
@@ -323,7 +328,7 @@ class Geraet:
                 a.ausgaben.angleichen()
             return
         modus = aktion.removeprefix("scharf_")
-        if aktion != "ausschalten" and (modus == aktion or modus not in MODI):
+        if aktion != "ausschalten" and (modus == aktion or modus not in (a.modi if a else MODI)):
             return
         if f := self.fremd:
             if not await foreign.schalte(self.hass, f, None if aktion == "ausschalten" else modus):

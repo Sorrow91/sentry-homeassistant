@@ -2,17 +2,51 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
+import unicodedata
 
 import voluptuous as vol
 
+from .const import SYMBOLE, WIE
 from .core import ARTEN, KONTAKTE, MODI
 
 _SEKUNDEN = vol.All(vol.Coerce(int), vol.Range(0, 600))
 _UHRZEIT = vol.Match(r"^([01]\d|2[0-3]):[0-5]\d$")
 _ENTITAET = vol.Match(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 _LISTE = vol.All([_ENTITAET], vol.Length(max=100))
-_MODUS = vol.In(MODI)
+_EIGEN = re.compile(r"eigen_[0-9a-f]{6}")
+EIGENE_MAX = 4
+_OHNE_ZEICHEN = set("ĈĉĔĕĜĝĤĥĨĩĬĭĲĳĴĵĸĿŀŉŊŋŌōŎŏŖŗŜŝŢţŦŧŨũŬŭ")  # Fehlen in der Schrift des Displays
+NAME_MAX = 12  # Länger passt nicht groß genug aufs runde Display
+
+
+def ist_eigen(modus: Any) -> bool:
+    return isinstance(modus, str) and _EIGEN.fullmatch(modus) is not None
+
+
+def _eigen(modus: Any) -> str:
+    if not ist_eigen(modus):
+        raise vol.Invalid("kein eigener Modus")
+    return modus
+
+
+def _name(wert: Any) -> str:
+    """Nur Zeichen, die das Display zeichnen kann."""
+    if not isinstance(wert, str):
+        raise vol.Invalid("kein Text")
+    wert = " ".join(unicodedata.normalize("NFC", wert).split())
+    if not 1 <= len(wert) <= NAME_MAX or not re.fullmatch(r"[ -~À-ž]+", wert) or set(wert) & _OHNE_ZEICHEN:
+        raise vol.Invalid("ungültiger Name")
+    return wert
+
+
+_MODUS = vol.Any(vol.In(MODI), _eigen)
+EIGENE_ANGABEN = {
+    vol.Required("name"): _name,
+    vol.Required("symbol"): vol.In(SYMBOLE),
+    vol.Required("wie"): vol.In(WIE),
+}
 
 # Alarm und Gefahr kommen immer, der Rest ist wählbar
 EREIGNISSE = {
@@ -28,9 +62,10 @@ EREIGNISSE = {
 }
 
 
-def _modus(an: bool, gehen: int, kommen: int) -> vol.Schema:
+def _modus(an: bool, gehen: int, kommen: int, mehr: dict[Any, Any] | None = None) -> vol.Schema:
     return vol.Schema(
         {
+            **(mehr or {}),
             vol.Optional("an", default=an): bool,
             vol.Optional("gehen", default=gehen): _SEKUNDEN,
             vol.Optional("kommen", default=kommen): _SEKUNDEN,
@@ -65,7 +100,8 @@ def _baue() -> vol.Schema:
         "modi": {
             vol.Optional(m, default=dict): _modus(m != "urlaub", 0 if m == "nacht" else 60, 30)
             for m in MODI
-        },
+        }
+        | {_eigen: _modus(True, 60, 30, EIGENE_ANGABEN)},
         "bewegung": {
             vol.Optional("regel", default="zwei"): vol.In(("eins", "zwei")),
             vol.Optional("zeit", default=300): vol.All(vol.Coerce(int), vol.Range(30, 3600)),
@@ -108,7 +144,18 @@ def _baue() -> vol.Schema:
     for name, inhalt in gruppen.items():
         vorgabe, schema = _gruppe(inhalt)
         felder[vol.Optional(name, default=vorgabe)] = schema
-    return vol.Schema(felder)
+    return vol.Schema(vol.All(felder, _passt_zusammen))
+
+
+def _passt_zusammen(e: dict[str, Any]) -> dict[str, Any]:
+    """Gelöschte eigene Modi bleiben nirgends stehen."""
+    if sum(map(ist_eigen, e["modi"])) > EIGENE_MAX:
+        raise vol.Invalid("zu viele eigene Modi")
+    for s in e["sensoren"].values():
+        s["modi"] = [m for m in s["modi"] if m in e["modi"]]
+    if e["schloss"]["gehen"] not in e["modi"]:
+        e["schloss"]["gehen"] = None
+    return e
 
 
 SCHEMA = _baue()
@@ -117,14 +164,14 @@ SCHEMA = _baue()
 def aendere(alt: dict[str, Any], teil: dict[str, Any]) -> dict[str, Any]:
     """Teiländerung einarbeiten und das Ergebnis prüfen.
 
-    Gruppen werden zusammengeführt. Ein Sensor mit `None` wird entfernt.
+    Gruppen werden zusammengeführt. Ein Sensor oder eigener Modus mit `None` wird entfernt.
     """
 
     def misch(a: Any, b: Any) -> Any:
         if isinstance(a, dict) and isinstance(b, dict):
             neu = dict(a)
             for k, v in b.items():
-                if a is alt.get("sensoren") and v is None:
+                if v is None and (a is alt.get("sensoren") or (a is alt.get("modi") and ist_eigen(k))):
                     neu.pop(k, None)
                 else:
                     neu[k] = misch(a.get(k), v)

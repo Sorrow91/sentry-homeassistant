@@ -11,13 +11,11 @@ from homeassistant.components.alarm_control_panel import (
     CodeFormat,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from . import SentryEintrag, names
-from .const import DOMAIN, HA_ZUSTAND
-from .core import ALARM, AN, AUS, GEHT, KOMMT, Ergebnis
-from .entity import SentryEntitaet
+from . import SentryEintrag
+from .core import ALARM, AN, AUS, GEHT, KOMMT
+from .entity import SentryEntitaet, abgelehnt
 
 _KANN = {
     "abwesend": Kann.ARM_AWAY,
@@ -43,7 +41,7 @@ class SentryAlarm(SentryEntitaet, AlarmControlPanelEntity):
     def alarm_state(self) -> AlarmControlPanelState:
         z = self.anlage.zentrale
         if z.zustand == AN:
-            return HA_ZUSTAND[z.modus]
+            return self.anlage.ha_zustand(z.modus)
         return {
             AUS: AlarmControlPanelState.DISARMED,
             GEHT: AlarmControlPanelState.ARMING,
@@ -77,33 +75,20 @@ class SentryAlarm(SentryEntitaet, AlarmControlPanelEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         z = self.anlage.zentrale
         return {
-            "arm_mode": HA_ZUSTAND[z.modus] if z.modus else None,
+            "arm_mode": self.anlage.ha_zustand(z.modus) if z.modus else None,
+            "mode_name": self.anlage.modus_name(z.modus) if z.modus else None,
             "delay": z.dauer if z.zustand in (GEHT, KOMMT) else None,
             "open_sensors": z.ausloeser or None,
             "bypassed_sensors": z.umgangen or None,
         }
 
-    async def _wer(self) -> str | None:
-        """Ohne Code zählt, wer in Home Assistant angemeldet ist."""
-        nutzer = self._context.user_id if self._context else None
-        n = await self.hass.auth.async_get_user(nutzer) if nutzer else None
-        return n.name if n and not n.system_generated else None
-
     async def _ein(self, modus: str, code: str | None) -> None:
-        e = await self.anlage.async_einschalten(modus, code=code, wer=await self._wer())
+        e = await self.anlage.async_einschalten(modus, code=code, wer=await self._async_wer())
         if not e.ok:
-            self._abgelehnt(e)
-
-    def _abgelehnt(self, e: Ergebnis) -> None:
-        offen = ", ".join(names.name(self.hass, n) for n in e.offen)
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key=f"abgelehnt_{e.grund}",
-            translation_placeholders={"offen": offen},
-        )
+            raise abgelehnt(self.hass, e)
 
     async def async_alarm_disarm(self, code: str | None = None) -> None:
-        await self.anlage.async_ausschalten(code=code, wer=await self._wer())
+        await self.anlage.async_ausschalten(code=code, wer=await self._async_wer())
 
     async def async_alarm_arm_away(self, code: str | None = None) -> None:
         await self._ein("abwesend", code)

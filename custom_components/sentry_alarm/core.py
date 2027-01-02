@@ -214,7 +214,7 @@ class Zentrale:
         self.gefahren = list(stand.get("gefahren", []))
         if zustand not in (GEHT, AN, KOMMT, ALARM):
             return
-        if modus not in MODI and not (zustand == ALARM and modus is None):
+        if modus not in self.konfig["modi"] and not (zustand == ALARM and modus is None):
             return
         self.zustand, self.modus = zustand, modus
         self.seit = stand.get("seit", self.seit)

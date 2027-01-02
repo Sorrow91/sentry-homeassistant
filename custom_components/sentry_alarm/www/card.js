@@ -2,9 +2,18 @@
 
 const E = t => String(t ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const NAMEN = {abwesend: 'Abwesend', zuhause: 'Zuhause', nacht: 'Nacht', urlaub: 'Urlaub'};
+// Zeichen der festen Modi: Material Design Icons (Apache 2.0)
+const MODUSBILD = {
+  abwesend: 'M24 13L20 17V14H11V12H20V9L24 13M4 20V12H1L11 3L18 9.3V10H15.79L11 5.69L6 10.19V18H16V16H18V20H4Z',
+  zuhause: 'M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z',
+  nacht: 'M17.75,4.09L15.22,6.03L16.13,9.09L13.5,7.28L10.87,9.09L11.78,6.03L9.25,4.09L12.44,4L13.5,1L14.56,4L17.75,4.09M21.25,11L19.61,12.25L20.2,14.23L18.5,13.06L16.8,14.23L17.39,12.25L15.75,11L17.81,10.95L18.5,9L19.19,10.95L21.25,11M18.97,15.95C19.8,15.87 20.69,17.05 20.16,17.8C19.84,18.25 19.5,18.67 19.08,19.07C15.17,23 8.84,23 4.94,19.07C1.03,15.17 1.03,8.83 4.94,4.93C5.34,4.53 5.76,4.17 6.21,3.85C6.96,3.32 8.14,4.21 8.06,5.04C7.79,7.9 8.75,10.87 10.95,13.06C13.14,15.26 16.1,16.22 18.97,15.95M17.33,17.97C14.5,17.81 11.7,16.64 9.53,14.5C7.36,12.31 6.2,9.5 6.04,6.68C3.23,9.82 3.34,14.64 6.35,17.66C9.37,20.67 14.19,20.78 17.33,17.97Z',
+  urlaub: 'M12,2A9,9 0 0,1 21,11H13V19A3,3 0 0,1 10,22A3,3 0 0,1 7,19V18H9V19A1,1 0 0,0 10,20A1,1 0 0,0 11,19V11H3A9,9 0 0,1 12,2Z',
+};
 const GEFAHR = {rauch: 'Rauch', wasser: 'Wasser', gas: 'Gas'};
 const LEISE = '#9a9aa0';
 const T = (y, s, w, f, t, x = 0) => `<text x="${x}" y="${y}" font-size="${s}" font-weight="${w}" fill="${f}">${E(t)}</text>`;
+// Eigene Namen können breit sein. Geschätzt, weil die Schrift je nach Gerät eine andere ist
+const passend = (t, g, breit) => Math.min(g, Math.floor(breit / [...t].reduce((b, c) => b + (/[MWmw]/.test(c) ? .95 : /[filjtrI .]/.test(c) ? .38 : .64), 0)));
 const SCHLOSS = (f, zu) => `<g transform="translate(0 -129) scale(.62)"><path d="${zu ? 'M-23 -14V-37' : 'M-23 -36V-59'}a23 23 0 0 1 46 0V0" fill="none" stroke="#fff" stroke-width="12"/><circle cy="20" r="44" fill="var(--g)"/><circle cy="20" r="38" fill="none" stroke="${f}" stroke-width="14"/><circle cy="20" r="8" fill="#fff"/></g>`;
 const SIRENE = '<g transform="translate(0 -119) scale(1.4)" fill="#fff"><path d="M-20 16V0a20 20 0 0 1 40 0v16z"/><rect x="-29" y="20.5" width="58" height="9" rx="4.5"/><path d="M0 -31V-43M-18.200 -25.100L-25.300 -34.800M18.200 -25.100L25.300 -34.800M-29.500 -9.600L-40.900 -13.300M29.500 -9.600L40.900 -13.300" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>';
 const BILD = {
@@ -141,7 +150,7 @@ export class SentryKarte extends HTMLElement {
       if (z.code_aus) this.seite = 'code';
       else if (z.zustand === 'an' && this.seite !== 'fragen') this.seite = 'fragen';
       else this.schalte(null);
-    } else if (NAMEN[was]) {
+    } else if (z.modi.includes(was)) {
       this.ziel = was;
       if (z.code_ein) this.seite = 'code';
       else this.schalte(was);
@@ -189,14 +198,28 @@ export class SentryKarte extends HTMLElement {
     if (rot) return ['#ff3b30', SIRENE + T(0, 92, 600, '#fff', 'Alarm') + T(76, 32, 500, '#ffd5d1', z.ausloeser[0] || '') + T(140, 28, 600, '#fff', 'Antippen') + flaeche('aus'), 1];
     if (gefahr) return ['#ff3b30', SIRENE + T(0, 84, 600, '#fff', GEFAHR[gefahr.art]) + T(76, 32, 500, '#ffd5d1', gefahr.name) + (z.zustand === 'aus' ? '' : flaeche('aus')), 1];
     if (this.seite === 'modi') {
+      if (z.modi.length > 4) return ['#30d158', this.kacheln()];
       const n = z.modi.length, h = Math.min(92, 330 / n);
-      return ['#30d158', z.modi.map((m, i) => { const y = (i - (n - 1) / 2) * h, offen = z.offen_fuer[m].length; return `<g class="k" role="button" tabindex="0" data-tu="${m}" aria-label="${NAMEN[m]}${offen ? ', ' + offen + ' offen' : ''}"><rect x="-140" y="${y - h / 2 + 5}" width="280" height="${h - 10}" rx="${(h - 10) / 2}" fill="#2c2c2e"/>${T(offen ? y - 11 : y, 30, 600, '#fff', NAMEN[m])}${offen ? T(y + 18, 20, 500, '#ffbe28', offen > 1 ? offen + ' offen' : z.offen_fuer[m][0] + ' offen') : ''}</g>`; }).join('')];
+      return ['#30d158', z.modi.map((m, i) => { const y = (i - (n - 1) / 2) * h, offen = z.offen_fuer[m].length; return `<g class="k" role="button" tabindex="0" data-tu="${m}" aria-label="${this.name(m)}${offen ? ', ' + offen + ' offen' : ''}"><rect x="-140" y="${y - h / 2 + 5}" width="280" height="${h - 10}" rx="${(h - 10) / 2}" fill="#2c2c2e"/>${T(offen ? y - 11 : y, 30, 600, '#fff', this.name(m))}${offen ? T(y + 18, 20, 500, '#ffbe28', offen > 1 ? offen + ' offen' : z.offen_fuer[m][0] + ' offen') : ''}</g>`; }).join('')];
     }
     if (z.zustand === 'aus') return ['#30d158', SCHLOSS('#30d158', 0) + T(-4, 72, 600, '#fff', 'Aus') + T(62, 28, 500, this.hinweis ? '#ffbe28' : LEISE, this.hinweis || 'Antippen zum Einschalten') + this.leiste() + flaeche('ein')];
-    if (z.zustand === 'geht') return ['#000', this.bogen('#ff9f0a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, NAMEN[z.modus]) + knopf(104, 'Abbrechen', 'aus', 230)];
+    if (z.zustand === 'geht') return ['#000', this.bogen('#ff9f0a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, this.name(z.modus)) + knopf(104, 'Abbrechen', 'aus', 230)];
     if (z.zustand === 'kommt') return ['#000', this.bogen('#ff453a') + T(-78, 124, 500, '#fff', this.rest()) + T(16, 32, 500, LEISE, z.ausloeser[0] || '') + knopf(104, 'Ausschalten', 'aus', 230)];
-    if (this.seite === 'fragen') return ['#ff453a', SCHLOSS('#ff453a', 1) + T(-14, 60, 600, '#fff', NAMEN[z.modus]) + knopf(70, 'Ausschalten', 'aus', 250) + knopf(148, 'Zurück', 'zurueck', 170)];
-    return ['#ff453a', SCHLOSS('#ff453a', 1) + T(2, 68, 600, '#fff', NAMEN[z.modus]) + (z.umgangen.length ? T(66, 28, 500, '#ffbe28', z.umgangen.length > 1 ? z.umgangen.length + ' offen' : z.umgangen[0] + ' offen') : '') + this.leiste() + flaeche('aus')];
+    if (this.seite === 'fragen') return ['#ff453a', SCHLOSS('#ff453a', 1) + T(-14, passend(this.name(z.modus), 60, 380), 600, '#fff', this.name(z.modus)) + knopf(70, 'Ausschalten', 'aus', 250) + knopf(148, 'Zurück', 'zurueck', 170)];
+    return ['#ff453a', SCHLOSS('#ff453a', 1) + T(2, passend(this.name(z.modus), 68, 400), 600, '#fff', this.name(z.modus)) + (z.umgangen.length ? T(66, 28, 500, '#ffbe28', z.umgangen.length > 1 ? z.umgangen.length + ' offen' : z.umgangen[0] + ' offen') : '') + this.leiste() + flaeche('aus')];
+  }
+
+  name(m) { return NAMEN[m] || this.z.eigene?.[m]?.name || 'An'; }
+
+  // Ab fünf Modi in zwei Spalten, mit Zeichen und gelbem Punkt für „noch etwas offen“
+  kacheln() {
+    const {modi, eigene, offen_fuer} = this.z, reihen = Math.ceil(modi.length / 2), h = reihen > 3 ? 72 : 92;
+    if (!this.symbole) import('./pages.js' + new URL(import.meta.url).search).then(m => { this.symbole = m.SYMBOLE; this.male(); }).catch(() => {});
+    return modi.map((m, i) => {
+      const x = i === modi.length - 1 && i % 2 === 0 ? 0 : i % 2 ? 82 : -82, y = (Math.floor(i / 2) - (reihen - 1) / 2) * h;
+      const offen = offen_fuer[m].length, bild = MODUSBILD[m] || this.symbole?.[eigene[m]?.symbol]?.[1] || '', name = this.name(m);
+      return `<g class="k" role="button" tabindex="0" data-tu="${m}" aria-label="${E(name)}${offen ? ', ' + offen + ' offen' : ''}"><rect x="${x - 77}" y="${y - h / 2 + 4}" width="154" height="${h - 8}" rx="22" fill="#2c2c2e"/><path transform="translate(${x - 16} ${y - h / 2 + 9}) scale(1.333)" d="${bild}" fill="#fff"/>${offen ? `<circle cx="${x + 30}" cy="${y - h / 2 + 18}" r="6" fill="#ffbe28"/>` : ''}<text x="${x}" y="${y + h / 2 - 20}" font-size="${passend(name, 23, 138)}" font-weight="600" fill="#fff">${E(name)}</text></g>`;
+    }).join('');
   }
 
   male() {

@@ -96,6 +96,15 @@
     "abgelehnt_alarm": {
       "message": "Zuerst den Alarm ausschalten."
     },
+    "modus_name": {
+      "message": "Der Name braucht 1 bis 12 Zeichen, nur Buchstaben, Ziffern und einfache Satzzeichen."
+    },
+    "modus_vergeben": {
+      "message": "Diesen Namen gibt es schon."
+    },
+    "modus_zu_viele": {
+      "message": "Mehr als vier eigene Modi gehen nicht."
+    },
     "ungueltig": {
       "message": "Diese Eingabe ist ungültig."
     },
